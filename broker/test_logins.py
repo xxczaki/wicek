@@ -13,6 +13,12 @@ ITEM = {
     "fields": [
         {"purpose": "USERNAME", "value": "me@example.com"},
         {"purpose": "PASSWORD", "value": 'p&ss "w"'},
+        {
+            "type": "OTP",
+            "label": "one-time password",
+            "value": "otpauth://totp/Check24?secret=JBSWY3DPEHPK3PXP",
+            "totp": "042137",
+        },
     ],
 }
 AUTH = {
@@ -59,6 +65,11 @@ def login_request(host: str, content_type: str, body: bytes):
             b'{"u":"wicek_login_abc123_username@wicek.invalid","p":"WICEK_LOGIN_abc123_PASSWORD"}',
             b'{"u":"me@example.com","p":"p&ss \\"w\\""}',
         ),
+        (
+            "application/x-www-form-urlencoded",
+            b"otpCode=WICEK_LOGIN_abc123_OTP&rememberDevice=true",
+            b"otpCode=042137&rememberDevice=true",
+        ),
     ],
 )
 def test_fills_placeholders_on_the_items_domains(content_type, body, expected):
@@ -93,6 +104,7 @@ def test_lists_logins_without_values():
         "placeholders": {
             "username": "WICEK_LOGIN_abc123_USERNAME@wicek.invalid",
             "password": "WICEK_LOGIN_abc123_PASSWORD",
+            "otp": "WICEK_LOGIN_abc123_OTP",
         },
     }
 

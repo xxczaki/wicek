@@ -37,6 +37,7 @@ def answer(request):
     [
         ("WICEK_LOGIN_abc123_PASSWORD", 'p&ss "w"'),
         ("wicek_login_ABC123_username@wicek.invalid", "me@example.com"),
+        ("WICEK_LOGIN_abc123_OTP", "042137"),
     ],
 )
 def test_fills_on_the_items_domains(placeholder, expected):
@@ -74,3 +75,12 @@ def test_refuses_partial_placeholders():
 def test_only_accepts_posts():
     request = fill_request({}, method="GET")
     assert answer(request)[0] == 404
+
+
+def test_reports_logins_without_an_authenticator(monkeypatch):
+    without_otp = {**ITEM, "fields": ITEM["fields"][:2]}
+    monkeypatch.setattr(logins, "run_op", lambda auth, *args: without_otp)
+    request = fill_request(
+        {"placeholder": "WICEK_LOGIN_abc123_OTP", "url": "https://check24.de/"}
+    )
+    assert answer(request) == (404, {"error": "The login has no one-time code"})
