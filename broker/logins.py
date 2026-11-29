@@ -15,13 +15,15 @@ import mail
 PLACEHOLDER_PREFIX = "WICEK_LOGIN_"
 USERNAME_DOMAIN = "wicek.invalid"
 PLACEHOLDER = re.compile(
-    rb"WICEK_LOGIN_([a-z0-9]+)_(USERNAME|PASSWORD)(?:(?:@|%40)wicek\.invalid)?",
+    rb"WICEK_LOGIN_([a-z0-9]+)_(USERNAME|PASSWORD|OTP)(?:(?:@|%40)wicek\.invalid)?",
     re.IGNORECASE,
 )
 FULL_PLACEHOLDER = re.compile(
-    r"WICEK_LOGIN_([a-z0-9]+)_(USERNAME@wicek\.invalid|PASSWORD)", re.IGNORECASE
+    r"WICEK_LOGIN_([a-z0-9]+)_(USERNAME@wicek\.invalid|PASSWORD|OTP)", re.IGNORECASE
 )
 ITEM_ID = re.compile(r"[a-z0-9]+")
+PURPOSES = ("USERNAME", "PASSWORD", "OTP")
+PURPOSE_NAMES = {"USERNAME": "username", "PASSWORD": "password", "OTP": "one-time code"}
 CODE = re.compile(r"(?<!\d)\d{4,8}(?!\d)")
 OP_TIMEOUT_SECONDS = 20
 CODE_MAX_AGE = timedelta(minutes=10)
@@ -71,8 +73,8 @@ def fill_placeholders(request: http.Request, auth: dict):
         if not is_allowed(item_domains(item), request.pretty_host):
             logger.warning(f"login {item_id} not filled for {request.pretty_host}")
             continue
-        for purpose in ("USERNAME", "PASSWORD"):
-            value = field_value(item, purpose)
+        for purpose in PURPOSES:
+            value = login_value(item, purpose)
             if value is not None:
                 values[(item_id, purpose)] = encode_for(content_type, value).encode()
         logger.info(f"login {item_id} filled for {request.pretty_host}")
@@ -94,15 +96,15 @@ def fill_value(auth: dict, placeholder_text: str, page_url: str) -> str:
         raise LoginError(403, "Logins are only filled on HTTPS pages")
 
     item_id = match[1].lower()
-    purpose = "PASSWORD" if match[2].upper() == "PASSWORD" else "USERNAME"
+    purpose = match[2].upper().partition("@")[0]
     item = run_op(auth, "item", "get", item_id)
     if not is_allowed(item_domains(item), page.hostname):
         logger.warning(f"login {item_id} not filled in page on {page.hostname}")
         raise LoginError(403, "The page is not on the login's domains")
 
-    value = field_value(item, purpose)
+    value = login_value(item, purpose)
     if value is None:
-        raise LoginError(404, f"The login has no {purpose.lower()}")
+        raise LoginError(404, f"The login has no {PURPOSE_NAMES[purpose]}")
     logger.info(f"login {item_id} {purpose.lower()} filled in page on {page.hostname}")
     return value
 
@@ -116,6 +118,7 @@ def list_logins(auth: dict) -> list[dict]:
             "placeholders": {
                 "username": placeholder(item["id"], "USERNAME"),
                 "password": placeholder(item["id"], "PASSWORD"),
+                "otp": placeholder(item["id"], "OTP"),
             },
         }
         for item in run_op(auth, "item", "list", "--categories", "Login")
@@ -185,6 +188,19 @@ def item_domains(item: dict) -> set[str]:
 def is_allowed(domains: set[str], host: str) -> bool:
     host = host.lower()
     return any(host == domain or host.endswith(f".{domain}") for domain in domains)
+
+
+def login_value(item: dict, purpose: str) -> str | None:
+    if purpose == "OTP":
+        return next(
+            (
+                field.get("totp")
+                for field in item.get("fields", [])
+                if field.get("type") == "OTP" and field.get("totp")
+            ),
+            None,
+        )
+    return field_value(item, purpose)
 
 
 def field_value(item: dict, purpose: str) -> str | None:
