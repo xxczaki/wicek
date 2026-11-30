@@ -56,7 +56,7 @@ RUN apk add --no-cache bash openssh-client git curl jq sqlite
 
 COPY --from=build /app/dist/ ./dist/
 COPY --from=prod-deps /app/node_modules/ ./node_modules/
-COPY package.json CLAUDE.md cron.json .mcp.json ./
+COPY package.json CLAUDE.md cron.json commute.json .mcp.json ./
 COPY .claude/ ./.claude/
 
 ENV NODE_ENV=production

@@ -1,5 +1,6 @@
 import { initConsolidation } from './claude/consolidation.ts';
 import { flushSessions } from './claude/sessions.ts';
+import { initCommuteChecks, stopCommuteChecks } from './commute/scheduler.ts';
 import { initCronScheduler, stopCronScheduler } from './cron/scheduler.ts';
 import { createClient } from './discord/client.ts';
 import { registerCommands } from './discord/commands.ts';
@@ -20,6 +21,7 @@ const webhookServer = startWebhookServer(client);
 client.once('ready', (c) => {
 	logger.info({ user: c.user.tag }, 'Bot ready');
 	initCronScheduler(client);
+	initCommuteChecks(client);
 	initConsolidation(client);
 });
 
@@ -31,6 +33,7 @@ await client.login(token);
 function shutdown(signal: string) {
 	logger.info({ signal }, 'Shutting down');
 	stopCronScheduler();
+	stopCommuteChecks();
 	webhookServer.close();
 	flushSessions();
 	client.destroy();
