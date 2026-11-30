@@ -1,0 +1,24 @@
+{
+	"timezone": "Europe/Berlin",
+	"home": {
+		"name": "S Westend",
+		"stopId": "900026207"
+	},
+	"trips": [
+		{
+			"name": "To work",
+			"schedule": "0 9 * * 1-5",
+			"departWithinMinutes": 60,
+			"legs": [
+				{ "line": "S41", "from": "900026207", "to": "900110001" },
+				{ "line": "U2", "from": "900110001", "to": "900110005" }
+			]
+		},
+		{
+			"name": "Home",
+			"schedule": "0 17 * * 1-5",
+			"departWithinMinutes": 60,
+			"legs": [{ "line": "U2", "from": "900110005", "to": "900022101" }]
+		}
+	]
+}
