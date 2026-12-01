@@ -124,7 +124,7 @@ export function buildCommutePrompt(
 		'',
 		`Find the best alternatives with the BVG API: ${journeyUrl}`,
 		`- No buses. Walking is welcome – the user prefers walking over an extra transfer, and lives near ${config.home.name} (stop ${config.home.stopId}).`,
-		'- If a train ends early, suggest walking on from where it ends only when that takes under 20 minutes. Otherwise leave walking out.',
+		'- If a train ends early, suggest walking on from where it ends only when that takes under 30 minutes. Otherwise leave walking out.',
 		'- Only suggest departures inside the checked window.',
 		'',
 		'Reply for Discord, under 800 characters, no preamble: one line on what is broken, then up to 2 alternatives with departure times, transfers, and walking time.',
