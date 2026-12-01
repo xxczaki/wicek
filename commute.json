@@ -7,7 +7,7 @@
 	"trips": [
 		{
 			"name": "To work",
-			"schedule": "0 9 * * 1-5",
+			"schedule": "30 9 * * 1-5",
 			"departWithinMinutes": 60,
 			"legs": [
 				{ "line": "S41", "from": "900026207", "to": "900110001" },

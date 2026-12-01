@@ -56,6 +56,20 @@ test('stays silent when the route is running normally', async () => {
 	assert.deepEqual(prompts, []);
 });
 
+test('treats ring trips that end their lap before the target as continuing', async () => {
+	const { client, sent } = createClient();
+	const prompts: string[] = [];
+
+	await runCommuteCheck(CONFIG.trips[0], CONFIG, client, 'user-1', {
+		api: apiWith([MIDDLE, TO, FROM, MIDDLE]),
+		agent: agentRecording(prompts),
+		now: () => NOW,
+	});
+
+	assert.deepEqual(sent, []);
+	assert.deepEqual(prompts, []);
+});
+
 test('asks the agent for alternatives when a leg is affected', async () => {
 	const { client, sent } = createClient();
 	const prompts: string[] = [];
