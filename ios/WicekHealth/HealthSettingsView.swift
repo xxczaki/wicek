@@ -119,6 +119,7 @@ struct HealthSettingsView: View {
         } else if let lastSync = sync.lastSync {
             LabeledContent("Last upload") {
                 Text("\(lastSync, style: .relative) ago · \(sync.lastUploadBytes.formatted(.byteCount(style: .file)))")
+                    .monospacedDigit()
             }
         } else {
             LabeledContent("Last upload", value: "Never")
