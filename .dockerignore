@@ -7,3 +7,4 @@ dist
 *.md
 !CLAUDE.md
 deploy
+ios
