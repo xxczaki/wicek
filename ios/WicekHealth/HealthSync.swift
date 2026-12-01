@@ -25,8 +25,9 @@ final class HealthSync {
         do {
             try await store.requestAuthorization(toShare: [], read: HealthTypes.readTypes)
             defaults.set(true, forKey: Self.authorizedKey)
+            lastError = nil
             startObserving()
-            await sync(force: true)
+            await sync()
         } catch {
             lastError = error.localizedDescription
         }
@@ -60,15 +61,25 @@ final class HealthSync {
         }
     }
 
+    static func endpointURL(from text: String) -> URL? {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+              url.scheme == "https",
+              url.host() != nil
+        else { return nil }
+        return url
+    }
+
+    func clearError() {
+        lastError = nil
+    }
+
     func sync(force: Bool = false) async {
         guard defaults.bool(forKey: Self.authorizedKey) else {
-            lastError = "Allow Health access first."
+            if force { lastError = "Allow Health access first." }
             return
         }
-        guard let endpoint = URL(string: defaults.string(forKey: "endpoint") ?? ""),
-              endpoint.scheme == "https"
-        else {
-            lastError = "Set an https endpoint first."
+        guard let endpoint = Self.endpointURL(from: defaults.string(forKey: "endpoint") ?? "") else {
+            if force { lastError = "Set an https endpoint first." }
             return
         }
         if isSyncing { return }

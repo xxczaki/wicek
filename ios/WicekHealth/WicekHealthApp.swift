@@ -8,6 +8,7 @@ struct WicekHealthApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(sync: HealthSync.shared)
+                .background(KeyboardDismissal())
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
