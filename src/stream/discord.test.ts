@@ -370,7 +370,10 @@ test('posts reader answers as a private embed and ends the turn cleanly', async 
 	assert.equal(embeds.length, 1);
 	const { description, footer } = (embeds[0] as EmbedBuilder).data;
 	assert.equal(description, 'Spent €42 at https://example.com');
-	assert.equal(footer?.text, "🔒 Private – Wicek can't see this");
+	assert.equal(
+		footer?.text,
+		"🔒 Private – Wicek can't see this · Reply to ask a follow-up",
+	);
 	assert.equal(JSON.stringify(payloads).includes('bank'), false);
 	assert.equal(result.sessionId, 's1');
 	assert.equal(

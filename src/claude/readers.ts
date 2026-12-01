@@ -24,7 +24,9 @@ const READERS_SERVER_NAME = 'readers';
 const ASK_READER_TOOL = `mcp__${READERS_SERVER_NAME}__ask_reader`;
 const READER_TIMEOUT_MS = 5 * 60_000;
 const READERS: Reader[] = JSON.parse(process.env.READERS ?? '[]');
+const MAX_REMEMBERED_ANSWERS = 500;
 const lastConversations = new Map<string, string>();
+const answerMessageReaders = new Map<string, string>();
 
 export const READER_HOOKS: Partial<Record<HookEvent, HookCallbackMatcher[]>> = {
 	PostToolUse: [{ matcher: ASK_READER_TOOL, hooks: [endTurnAfterAnswer] }],
@@ -70,6 +72,27 @@ export function lastConversationFor(name: string): string | undefined {
 	return lastConversations.get(name);
 }
 
+export function rememberAnswerMessage(messageId: string, readerName: string) {
+	answerMessageReaders.set(messageId, readerName);
+	if (answerMessageReaders.size <= MAX_REMEMBERED_ANSWERS) return;
+	const [oldestMessageId] = answerMessageReaders.keys();
+	answerMessageReaders.delete(oldestMessageId);
+}
+
+export function readerForAnswerMessage(messageId: string): Reader | undefined {
+	const readerName = answerMessageReaders.get(messageId);
+	return readerName ? findReader(readerName) : undefined;
+}
+
+export function queryReader(
+	reader: Reader,
+	question: string,
+	conversation?: string,
+): Promise<string | undefined> {
+	if (conversation) lastConversations.set(reader.name, conversation);
+	return postToReader(reader, '/ask', { question, conversation });
+}
+
 export async function postToReader(
 	reader: Reader,
 	path: '/ask' | '/callback',
@@ -95,13 +118,9 @@ async function askReader(
 ) {
 	const reader = findReader(name);
 	if (!reader) return textResult(`Unknown reader ${name}`, true);
-	if (conversation) lastConversations.set(name, conversation);
 
 	try {
-		const answer = await postToReader(reader, '/ask', {
-			question,
-			conversation,
-		});
+		const answer = await queryReader(reader, question, conversation);
 		if (answer === undefined) {
 			return textResult(`Reader ${name} failed with 404`, true);
 		}

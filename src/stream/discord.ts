@@ -10,7 +10,7 @@ import {
 	type SendableChannels,
 } from 'discord.js';
 import type { AgentEvent } from '../claude/events.ts';
-import type { ReaderAnswer } from '../claude/readers.ts';
+import { type ReaderAnswer, rememberAnswerMessage } from '../claude/readers.ts';
 import { redactSecrets } from '../claude/secrets.ts';
 import logger from '../utils/logger.ts';
 
@@ -26,7 +26,8 @@ const FLUSH_INTERVAL_MS = 1500;
 const TOOL_INPUT_LIMIT = 200;
 const READER_EMBED_LIMIT = 4000;
 const READER_EMBED_COLOR = 0xf0b232;
-const PRIVATE_FOOTER = "🔒 Private – Wicek can't see this";
+const PRIVATE_FOOTER =
+	"🔒 Private – Wicek can't see this · Reply to ask a follow-up";
 const SENDABLE_EXTENSIONS = [
 	'png',
 	'jpg',
@@ -260,23 +261,23 @@ function editText(message: Message, content: string) {
 
 // An embed keeps private text visibly apart from Wicek's, and is sent apart
 // from the agent's posts so file paths in it never become attachments.
-// Discord builds no link previews from embed text.
+// Discord builds no link previews from embed text. Every chunk carries the
+// footer so a reply to any of them goes back to the reader.
 export async function sendReaderAnswer(
 	target: MessageTarget,
-	{ answer }: Pick<ReaderAnswer, 'answer'>,
+	{ reader, answer }: Pick<ReaderAnswer, 'reader' | 'answer'>,
 ) {
 	const chunks = splitText(
 		redactSecrets(answer).trim() || '(empty answer)',
 		READER_EMBED_LIMIT,
 	);
-	for (const [index, chunk] of chunks.entries()) {
+	for (const chunk of chunks) {
 		const embed = new EmbedBuilder()
 			.setColor(READER_EMBED_COLOR)
-			.setDescription(chunk);
-		if (index === chunks.length - 1) {
-			embed.setFooter({ text: PRIVATE_FOOTER });
-		}
-		await target.send({ embeds: [embed] });
+			.setDescription(chunk)
+			.setFooter({ text: PRIVATE_FOOTER });
+		const message = await target.send({ embeds: [embed] });
+		rememberAnswerMessage(message.id, reader);
 	}
 }
 
