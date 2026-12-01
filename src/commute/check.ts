@@ -118,6 +118,24 @@ function classify(
 		(stopover, index) => index > fromIndex && stopover.stop.id === leg.to,
 	);
 
+	if (toIndex === -1 && continuesAroundLoop(stopovers, fromIndex, leg.to)) {
+		if (
+			departure.cancelled ||
+			trip.cancelled ||
+			stopovers[fromIndex].cancelled
+		) {
+			return { kind: 'cancelled' };
+		}
+		if (stopovers[stopovers.length - 1].cancelled) {
+			return {
+				kind: 'ends-early',
+				endsAt: lastServedStop(stopovers, fromIndex, stopovers.length),
+			};
+		}
+		const time = departure.when ?? departure.plannedWhen;
+		return time ? { kind: 'usable', time } : { kind: 'cancelled' };
+	}
+
 	if (toIndex === -1) {
 		if (!headsTowards(stopovers, fromIndex, from, to)) {
 			return { kind: 'other-direction' };
@@ -195,6 +213,20 @@ function findFromIndex(
 	);
 	if (exact !== -1) return exact;
 	return stopovers.findIndex((stopover) => stopover.stop.id === fromId);
+}
+
+function continuesAroundLoop(
+	stopovers: Stopover[],
+	fromIndex: number,
+	toId: string,
+): boolean {
+	const first = stopovers[0];
+	const last = stopovers[stopovers.length - 1];
+	if (stopovers.length < 3 || first.stop.id !== last.stop.id) return false;
+	return stopovers.some(
+		(stopover, index) =>
+			index > 0 && index < fromIndex && stopover.stop.id === toId,
+	);
 }
 
 function headsTowards(

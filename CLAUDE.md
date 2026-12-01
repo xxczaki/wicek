@@ -95,6 +95,7 @@ The user's iCloud mail is readable only through the `mail-reader` agent, read-on
 The user's routes are in `/app/commute.json` (VBB stop IDs). On weekdays, a code check runs each trip's legs against https://v6.bvg.transport.rest and starts a run only when a leg is affected.
 
 - Live data: `/journeys?from=<id>&to=<id>&departure=<ISO>&bus=false&remarks=true`, `/stops/<id>/departures`, `/locations?query=<name>`. No auth, no API key
+- Ringbahn (S41/S42) trips are split into laps that start and end at Beusselstr. A trip ending there doesn't mean the train stops – it continues as the next lap. Prefer `/journeys` for routing
 - Never suggest buses. Walking is welcome – the user would rather walk than add a transfer
 - Home is near S Westend. Don't ask for or store the exact address
 
