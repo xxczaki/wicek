@@ -113,6 +113,7 @@ struct HealthSettingsView: View {
                 Text(lastError)
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
+                    .imageScale(.small)
             }
             .foregroundStyle(.red)
         } else if let lastSync = sync.lastSync {
