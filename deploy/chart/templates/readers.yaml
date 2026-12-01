@@ -224,6 +224,12 @@ spec:
               value: /etc/reader/prompt.md
             - name: READER_STATE_DIR
               value: /state
+            - name: READER_NAME
+              value: {{ $reader.name | quote }}
+            {{- with ($reader.upload).deviceKeys }}
+            - name: READER_UPLOAD_KEYS
+              value: {{ join "," . | quote }}
+            {{- end }}
             - name: READER_MODEL
               value: {{ $reader.model | default $.Values.readersDefaults.model | quote }}
             {{- with $.Values.readersDefaults.callbackBaseUrl }}

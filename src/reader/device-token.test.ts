@@ -4,12 +4,12 @@ import { test } from 'node:test';
 import {
 	bodyHash,
 	deviceKeyId,
-	HEALTH_TOKEN_AUDIENCE,
 	parseDeviceKeys,
 	ReplayGuard,
 	verifyDeviceToken,
-} from './auth.ts';
+} from './device-token.ts';
 
+const AUDIENCE = 'wicek-reader-health';
 const NOW_SECONDS = 1_800_000_000;
 const deviceKey = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 const publicKeyDer = deviceKey.publicKey.export({
@@ -75,6 +75,13 @@ test('rejects tokens from unknown devices and tampered signatures', () => {
 	});
 });
 
+test('rejects a token meant for another reader', () => {
+	assert.deepEqual(check(createToken({ aud: 'wicek-reader-bank' })), {
+		ok: false,
+		reason: 'wrong audience',
+	});
+});
+
 test('rejects missing and non-bearer authorization', () => {
 	assert.equal(check(undefined).ok, false);
 	assert.equal(check(`Basic ${createToken()}`, { raw: true }).ok, false);
@@ -85,6 +92,7 @@ function check(
 	options: { replayGuard?: ReplayGuard; body?: Buffer; raw?: boolean } = {},
 ) {
 	return verifyDeviceToken({
+		audience: AUDIENCE,
 		authorization: token && !options.raw ? `Bearer ${token}` : token,
 		body: options.body ?? body,
 		keys,
@@ -95,7 +103,7 @@ function check(
 
 function claimsFor(overrides: Record<string, unknown> = {}) {
 	return {
-		aud: HEALTH_TOKEN_AUDIENCE,
+		aud: AUDIENCE,
 		iat: NOW_SECONDS,
 		exp: NOW_SECONDS + 60,
 		jti: randomUUID(),

@@ -78,6 +78,7 @@ Auth: none needed, the broker adds the API key
 Some data is only reachable through isolated readers via the `ask_reader` tool. You never see a reader's answer – don't guess or summarize what it said, ask the user if you need something from it.
 
 - Spending, costs, and balances go to the bank reader first. Use mail only for booking details the bank lacks
+- Sleep, activity, heart, weight, and other Apple Health questions go to the health reader
 - Browser logins (e.g. connecting a bank) come back to the reader on their own and it confirms them to the user directly. Don't ask the user to paste codes – if they paste one anyway, tell them it isn't needed
 
 ## Email
@@ -96,10 +97,6 @@ The user's routes are in `/app/commute.json` (VBB stop IDs). On weekdays, a code
 - Live data: `/journeys?from=<id>&to=<id>&departure=<ISO>&bus=false&remarks=true`, `/stops/<id>/departures`, `/locations?query=<name>`. No auth, no API key
 - Never suggest buses. Walking is welcome – the user would rather walk than add a transfer
 - Home is near S Westend. Don't ask for or store the exact address
-
-## Apple Health
-
-The user's iPhone uploads HealthKit data to `/data/health.db`. Use the `health` skill for sleep, activity, heart, and weight questions.
 
 ## Browser Tools
 

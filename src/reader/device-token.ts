@@ -5,7 +5,6 @@ import {
 	verify,
 } from 'node:crypto';
 
-export const HEALTH_TOKEN_AUDIENCE = 'wicek-health';
 const MAX_TOKEN_LIFETIME_S = 120;
 const CLOCK_SKEW_S = 30;
 const ES256_SIGNATURE_BYTES = 64;
@@ -62,6 +61,7 @@ export class ReplayGuard {
 }
 
 export function verifyDeviceToken(options: {
+	audience: string;
 	authorization: string | undefined;
 	body: Buffer;
 	keys: DeviceKeys;
@@ -94,7 +94,7 @@ export function verifyDeviceToken(options: {
 	if (!signatureValid) return reject('bad signature');
 
 	const { aud, iat, exp, jti, bh } = claims;
-	if (aud !== HEALTH_TOKEN_AUDIENCE) return reject('wrong audience');
+	if (aud !== options.audience) return reject('wrong audience');
 	if (typeof iat !== 'number' || typeof exp !== 'number') {
 		return reject('missing timestamps');
 	}

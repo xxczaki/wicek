@@ -11,7 +11,7 @@ struct ContentView: View {
         NavigationStack {
             Form {
                 Section("Endpoint") {
-                    TextField("https://…/hooks/health", text: $endpoint)
+                    TextField("https://…/hooks/upload/health", text: $endpoint)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -31,7 +31,7 @@ struct ContentView: View {
                 } header: {
                     Text("Device key")
                 } footer: {
-                    Text("Add this public key to health.deviceKeys in the wicek values. The private key never leaves the Secure Enclave.")
+                    Text("Add this public key to the health reader's upload.deviceKeys in the wicek values. The private key never leaves the Secure Enclave.")
                 }
 
                 Section {
@@ -39,7 +39,7 @@ struct ContentView: View {
                         Task { await sync.requestAuthorization() }
                     }
                     Button("Sync now") {
-                        Task { await sync.sync() }
+                        Task { await sync.sync(force: true) }
                     }
                     .disabled(sync.isSyncing)
                 } footer: {
@@ -58,7 +58,7 @@ struct ContentView: View {
         } else if let lastError = sync.lastError {
             Text(lastError).foregroundStyle(.red)
         } else if let lastSync = sync.lastSync {
-            Text("Last sync \(lastSync, style: .relative) ago, \(sync.lastUploadCount) new samples.")
+            Text("Last upload \(lastSync, style: .relative) ago (\(sync.lastUploadBytes.formatted(.byteCount(style: .file)))).")
         }
     }
 
