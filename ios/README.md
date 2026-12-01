@@ -1,6 +1,6 @@
-# Wicek Health
+# Wicek (iOS)
 
-A small iPhone app that sends an Apple Health snapshot to Wicek's health reader.
+The Wicek iPhone app. For now it sends an Apple Health snapshot to Wicek's health reader.
 
 - Reads every HealthKit type it can (`HealthTypes.swift`): daily summaries for quantities, raw events for categories like sleep, workouts, plus birth date and sex
 - Builds one JSON snapshot of the last 90 days and uploads the whole thing, at most hourly in the background and on demand

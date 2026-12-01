@@ -62,16 +62,19 @@ struct HealthSettingsView: View {
             }
 
             Section {
-                Button {
-                    Task { await sync.requestAuthorization() }
-                } label: {
-                    if sync.hasRequestedAuthorization {
-                        Label("Health access set up", systemImage: "checkmark.circle.fill")
-                    } else {
-                        Text("Allow Health access")
+                if sync.hasRequestedAuthorization {
+                    LabeledContent("Health access") {
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                            Text("Set up")
+                        }
+                    }
+                } else {
+                    Button("Allow Health access") {
+                        Task { await sync.requestAuthorization() }
                     }
                 }
-                .disabled(sync.hasRequestedAuthorization)
                 Button("Sync now") {
                     isEndpointFocused = false
                     Task { await sync.sync(force: true) }
@@ -81,7 +84,7 @@ struct HealthSettingsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     status
                     if sync.hasRequestedAuthorization {
-                        Text("To change what's shared, go to Settings → Health → Data Access & Devices → Wicek Health.")
+                        Text("To change what's shared, go to Settings → Health → Data Access & Devices → Wicek.")
                     }
                 }
             }
