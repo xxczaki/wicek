@@ -64,29 +64,27 @@ struct HealthSettingsView: View {
             Section {
                 if sync.hasRequestedAuthorization {
                     LabeledContent("Health access") {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(.green)
-                            Text("Set up")
-                        }
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
                     }
                 } else {
                     Button("Allow Health access") {
                         Task { await sync.requestAuthorization() }
                     }
                 }
+            } footer: {
+                if sync.hasRequestedAuthorization {
+                    Text("To change what's shared, go to Settings → Health → Data Access & Devices → Wicek.")
+                }
+            }
+
+            Section("Sync") {
+                status
                 Button("Sync now") {
                     isEndpointFocused = false
                     Task { await sync.sync(force: true) }
                 }
                 .disabled(sync.isSyncing)
-            } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    status
-                    if sync.hasRequestedAuthorization {
-                        Text("To change what's shared, go to Settings → Health → Data Access & Devices → Wicek.")
-                    }
-                }
             }
         }
         .navigationTitle("Health")
@@ -107,11 +105,22 @@ struct HealthSettingsView: View {
     @ViewBuilder
     private var status: some View {
         if sync.isSyncing {
-            Text("Syncing…")
+            LabeledContent("Uploading") {
+                ProgressView()
+            }
         } else if let lastError = sync.lastError {
-            Text(lastError).foregroundStyle(.red)
+            Label {
+                Text(lastError)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill")
+            }
+            .foregroundStyle(.red)
         } else if let lastSync = sync.lastSync {
-            Text("Last upload \(lastSync, style: .relative) ago (\(sync.lastUploadBytes.formatted(.byteCount(style: .file)))).")
+            LabeledContent("Last upload") {
+                Text("\(lastSync, style: .relative) ago · \(sync.lastUploadBytes.formatted(.byteCount(style: .file)))")
+            }
+        } else {
+            LabeledContent("Last upload", value: "Never")
         }
     }
 
