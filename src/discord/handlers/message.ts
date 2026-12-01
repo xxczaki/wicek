@@ -7,6 +7,7 @@ import {
 	isDM,
 } from '../guards.ts';
 import { handleAskMessage } from './ask.ts';
+import { handleReaderReply } from './reader-reply.ts';
 
 interface RawMessageData {
 	id: string;
@@ -39,6 +40,8 @@ export function attachMessageHandler(client: Client) {
 				},
 				'Incoming message',
 			);
+
+			if (await handleReaderReply(message)) return;
 
 			if (isDM(message)) {
 				await handleAskMessage(message, message.content);
