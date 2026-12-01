@@ -16,6 +16,7 @@ final class HealthSync {
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored private var isObserving = false
 
+    private(set) var hasRequestedAuthorization = UserDefaults.standard.bool(forKey: authorizedKey)
     private(set) var isSyncing = false
     private(set) var lastSync = UserDefaults.standard.object(forKey: lastSyncKey) as? Date
     private(set) var lastUploadBytes = 0
@@ -25,12 +26,19 @@ final class HealthSync {
         do {
             try await store.requestAuthorization(toShare: [], read: HealthTypes.readTypes)
             defaults.set(true, forKey: Self.authorizedKey)
+            hasRequestedAuthorization = true
             lastError = nil
             startObserving()
             await sync()
         } catch {
             lastError = error.localizedDescription
         }
+    }
+
+    func refreshAuthorizationStatus() async {
+        guard let status = try? await store.statusForAuthorizationRequest(toShare: [], read: HealthTypes.readTypes)
+        else { return }
+        hasRequestedAuthorization = status == .unnecessary
     }
 
     func startObserving() {

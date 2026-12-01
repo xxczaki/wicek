@@ -43,11 +43,13 @@ struct HealthSettingsView: View {
                     Button {
                         copy(publicKey)
                     } label: {
-                        Label(
-                            isKeyCopied ? "Copied" : "Copy public key",
-                            systemImage: isKeyCopied ? "checkmark" : "doc.on.doc"
-                        )
-                        .contentTransition(.symbolEffect(.replace))
+                        Label {
+                            Text(isKeyCopied ? "Copied" : "Copy public key")
+                        } icon: {
+                            Image(systemName: isKeyCopied ? "checkmark" : "doc.on.doc")
+                                .imageScale(.small)
+                                .contentTransition(.symbolEffect(.replace))
+                        }
                     }
                     .sensoryFeedback(.success, trigger: isKeyCopied) { _, copied in copied }
                 } else if let keyError {
@@ -56,25 +58,40 @@ struct HealthSettingsView: View {
             } header: {
                 Text("Device key")
             } footer: {
-                Text("Add this public key to the health reader's upload.deviceKeys in the wicek values. The private key never leaves the Secure Enclave.")
+                Text("Add this public key to the health reader's `upload.deviceKeys` in the wicek values. The private key never leaves the Secure Enclave.")
             }
 
             Section {
-                Button("Allow Health access") {
+                Button {
                     Task { await sync.requestAuthorization() }
+                } label: {
+                    if sync.hasRequestedAuthorization {
+                        Label("Health access set up", systemImage: "checkmark.circle.fill")
+                    } else {
+                        Text("Allow Health access")
+                    }
                 }
+                .disabled(sync.hasRequestedAuthorization)
                 Button("Sync now") {
                     isEndpointFocused = false
                     Task { await sync.sync(force: true) }
                 }
                 .disabled(sync.isSyncing)
             } footer: {
-                status
+                VStack(alignment: .leading, spacing: 6) {
+                    status
+                    if sync.hasRequestedAuthorization {
+                        Text("To change what's shared, go to Settings → Health → Data Access & Devices → Wicek Health.")
+                    }
+                }
             }
         }
         .navigationTitle("Health")
         .scrollDismissesKeyboard(.immediately)
-        .task { loadKey() }
+        .task {
+            loadKey()
+            await sync.refreshAuthorizationStatus()
+        }
         .onChange(of: endpoint) { _, value in
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed != value {
