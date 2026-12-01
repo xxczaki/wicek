@@ -240,6 +240,10 @@ spec:
                   name: {{ .Values.secrets.grafanaWebhookToken.name }}
                   key: {{ .Values.secrets.grafanaWebhookToken.key }}
             {{- end }}
+            {{- with .Values.health.deviceKeys }}
+            - name: HEALTH_DEVICE_KEYS
+              value: {{ join "," . | quote }}
+            {{- end }}
           volumeMounts:
             - name: data
               mountPath: /data

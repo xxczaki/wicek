@@ -9,6 +9,7 @@ import type { Client } from 'discord.js';
 import { type StreamAgentOptions, streamAgent } from '../claude/agent.ts';
 import { executeJob } from '../cron/scheduler.ts';
 import { getOwnerId } from '../discord/guards.ts';
+import { createHealthHandler } from '../health/ingest.ts';
 import {
 	type MessageTarget,
 	sendDirectMessage,
@@ -67,10 +68,12 @@ export function startWebhookServer(client: Client): Server {
 		statePath: join(getOptionalEnv('DATA_DIR') || '/data', 'webhooks.json'),
 	});
 
+	const healthHandler = createHealthHandler();
 	const routes: Record<
 		string,
 		(request: IncomingMessage, body: Buffer) => number
 	> = {
+		...(healthHandler && { '/hooks/health': healthHandler }),
 		'/hooks/github': (request, body) => handleGithub(batcher, request, body),
 		'/hooks/grafana': (request, body) =>
 			handleGrafana(batcher, request, body, (text) =>

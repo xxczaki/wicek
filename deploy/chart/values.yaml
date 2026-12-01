@@ -22,6 +22,12 @@ secrets:
   grafanaWebhookToken:
     name: ""
     key: ""
+health:
+  # -- Base64 DER (SPKI) public keys of the Secure Enclave keys that may upload to /hooks/health.
+  # Each device shows its key in the Wicek Health app. Public keys, not secrets.
+  # When empty, /hooks/health returns 404.
+  # @section -- Webhooks
+  deviceKeys: []
 env:
   # -- Discord application client ID
   # @section -- Bot

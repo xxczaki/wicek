@@ -97,6 +97,10 @@ The user's routes are in `/app/commute.json` (VBB stop IDs). On weekdays, a code
 - Never suggest buses. Walking is welcome – the user would rather walk than add a transfer
 - Home is near S Westend. Don't ask for or store the exact address
 
+## Apple Health
+
+The user's iPhone uploads HealthKit data to `/data/health.db`. Use the `health` skill for sleep, activity, heart, and weight questions.
+
 ## Browser Tools
 
 - **WebFetch/WebSearch** – read-only page content, quick lookups, search results. Use by default.
