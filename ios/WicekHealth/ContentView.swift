@@ -31,7 +31,9 @@ private struct HealthIcon: View {
             }
             .overlay {
                 Image(systemName: "heart.fill")
-                    .font(.system(size: 15, weight: .semibold))
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 18, height: 18)
                     .foregroundStyle(
                         LinearGradient(colors: [.pink, .red], startPoint: .top, endPoint: .bottom)
                     )
