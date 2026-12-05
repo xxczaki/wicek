@@ -44,7 +44,7 @@ const HOME_ASSISTANT_MCP = {
 
 const AUTO_MODE_ALLOW_RULES = [
 	'$defaults',
-	"Monthly ifirma.pl bookkeeping by the account-browser agent, on ifirma.pl only, under Wydatki > Import dokumentów elektronicznych (E-Dokumenty): fetching purchase invoices from KSeF ('Pobierz z MM/YYYY'), marking the VOLKSWAGEN FINANCIAL SERVICES POLSKA invoice numbered .../MMYY/RM for that month as 'Koszt firmy' and 'Opłacony', and clicking 'Dokumenty są kompletne' for that month while declaring that no ZUS payment was made. The user approved exactly these actions as a standing routine. Other ifirma actions (other documents, declarations, payments, settings, changing the accounting month) are not covered.",
+	"Monthly ifirma.pl bookkeeping by the account-browser agent, on ifirma.pl only, under Wydatki > Import dokumentów elektronicznych (E-Dokumenty): fetching purchase invoices from KSeF ('Pobierz z MM/YYYY'), marking the VOLKSWAGEN FINANCIAL SERVICES POLSKA invoice numbered .../MMYY/RM for that month as 'Koszt firmy' and 'Opłacony', clicking 'Dokumenty są kompletne' for that month while declaring that no ZUS payment was made, and then, only when that paid VWFS invoice is the month's only document and the ZUS answer is saved as no payment, ticking 'Oświadczam, że powyższe czynności zostały przeze mnie wykonane.' in the 'przekazanie do księgowania' dialog and clicking 'Przekaż do księgowania'. The user approved exactly these actions as a standing routine. Other ifirma actions (other documents, declarations, payments, settings, changing the accounting month) are not covered.",
 ];
 
 const AGENT_HOOKS = mergeHooks(
