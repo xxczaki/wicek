@@ -4,11 +4,17 @@ import { initCommuteChecks, stopCommuteChecks } from './commute/scheduler.ts';
 import { initCronScheduler, stopCronScheduler } from './cron/scheduler.ts';
 import { createClient } from './discord/client.ts';
 import { registerCommands } from './discord/commands.ts';
+import {
+	interruptActiveRun,
+	resumeInterruptedRun,
+} from './discord/handlers/ask.ts';
 import { attachInteractionHandler } from './discord/handlers/interaction.ts';
 import { attachMessageHandler } from './discord/handlers/message.ts';
 import { getEnv } from './utils/env.ts';
 import logger from './utils/logger.ts';
 import { startWebhookServer } from './webhooks/server.ts';
+
+const SHUTDOWN_NOTICE_TIMEOUT_MS = 3_000;
 
 const token = getEnv('DISCORD_TOKEN');
 const clientId = getEnv('CLIENT_ID');
@@ -23,6 +29,9 @@ client.once('ready', (c) => {
 	initCronScheduler(client);
 	initCommuteChecks(client);
 	initConsolidation(client);
+	resumeInterruptedRun(client).catch((error) =>
+		logger.error({ error }, 'Failed to resume interrupted run'),
+	);
 });
 
 attachInteractionHandler(client);
@@ -30,11 +39,20 @@ attachMessageHandler(client);
 
 await client.login(token);
 
-function shutdown(signal: string) {
+let isShuttingDown = false;
+
+async function shutdown(signal: string) {
+	if (isShuttingDown) return;
+	isShuttingDown = true;
+
 	logger.info({ signal }, 'Shutting down');
 	stopCronScheduler();
 	stopCommuteChecks();
 	webhookServer.close();
+	await Promise.race([
+		interruptActiveRun(),
+		new Promise((resolve) => setTimeout(resolve, SHUTDOWN_NOTICE_TIMEOUT_MS)),
+	]);
 	flushSessions();
 	client.destroy();
 	process.exit(0);

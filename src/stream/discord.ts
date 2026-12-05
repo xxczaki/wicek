@@ -117,6 +117,7 @@ export async function streamToDiscord(
 		for await (const event of events) {
 			switch (event.type) {
 				case 'thinking':
+				case 'session':
 					break;
 
 				case 'text': {
