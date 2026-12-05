@@ -135,7 +135,14 @@ test('maps an error result without details to a readable error', () => {
 	]);
 });
 
-test('ignores system and other message types', () => {
-	assert.deepEqual(map({ type: 'system', subtype: 'init' }), []);
+test('reports the session ID from the init message', () => {
+	assert.deepEqual(
+		map({ type: 'system', subtype: 'init', session_id: 'session-1' }),
+		[{ type: 'session', sessionId: 'session-1' }],
+	);
+});
+
+test('ignores other system and message types', () => {
+	assert.deepEqual(map({ type: 'system', subtype: 'status' }), []);
 	assert.deepEqual(map({ type: 'rate_limit_event' }), []);
 });

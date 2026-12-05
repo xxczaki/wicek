@@ -7,6 +7,7 @@ export type AgentEvent =
 	| { type: 'tool_start'; name: string; input: string }
 	| { type: 'reader_answer'; reader: string; answer: string }
 	| { type: 'user_message' }
+	| { type: 'session'; sessionId: string }
 	| {
 			type: 'result';
 			sessionId: string;
@@ -20,6 +21,10 @@ export function mapSdkMessage(message: SDKMessage): AgentEvent[] {
 	switch (message.type) {
 		case 'stream_event':
 			return mapStreamDelta(message.event);
+		case 'system':
+			return message.subtype === 'init'
+				? [{ type: 'session', sessionId: message.session_id }]
+				: [];
 		case 'assistant':
 			return mapToolStarts(message.message.content);
 		case 'result': {

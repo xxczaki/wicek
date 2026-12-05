@@ -1,11 +1,16 @@
 import {
 	ChannelType,
 	type ChatInputCommandInteraction,
+	type Client,
 	type Message,
 	type SendableChannels,
 } from 'discord.js';
-import { streamAgent } from '../../claude/agent.ts';
+import { type AgentEvent, streamAgent } from '../../claude/agent.ts';
 import { AgentInbox } from '../../claude/inbox.ts';
+import {
+	saveInterruptedRun,
+	takeInterruptedRun,
+} from '../../claude/interrupted.ts';
 import { getSession, setSession } from '../../claude/sessions.ts';
 import { streamToDiscord } from '../../stream/discord.ts';
 import logger from '../../utils/logger.ts';
@@ -15,16 +20,69 @@ import {
 } from '../attachments.ts';
 
 const TYPING_INTERVAL_MS = 8_000;
+const MAX_AUTO_RESUMES = 2;
+
+interface ActiveRun {
+	channel: SendableChannels;
+	userId: string;
+	inbox: AgentInbox;
+	controller: AbortController;
+	resumeCount: number;
+}
 
 const inboxes = new Map<string, AgentInbox>();
-let activeController: AbortController | null = null;
+let activeRun: ActiveRun | null = null;
 let runQueue: Promise<void> = Promise.resolve();
 let queuedRunCount = 0;
 
 export function stopAgent(): boolean {
-	if (!activeController) return false;
-	activeController.abort();
+	if (!activeRun) return false;
+	activeRun.controller.abort();
 	return true;
+}
+
+export async function interruptActiveRun() {
+	const run = activeRun;
+	if (!run) return;
+
+	saveInterruptedRun({
+		channelId: run.channel.id,
+		userId: run.userId,
+		pendingMessages: run.inbox.takePending(),
+		resumeCount: run.resumeCount,
+	});
+	run.controller.abort();
+	await run.channel
+		.send("Restarting – I'll pick this up when I'm back.")
+		.catch(() => {});
+}
+
+export async function resumeInterruptedRun(client: Client) {
+	const run = takeInterruptedRun();
+	if (!run) return;
+
+	const channel = await client.channels.fetch(run.channelId).catch(() => null);
+	if (!channel || !('send' in channel)) {
+		logger.warn({ channelId: run.channelId }, 'Interrupted run channel gone');
+		return;
+	}
+
+	if (run.resumeCount >= MAX_AUTO_RESUMES) {
+		await channel
+			.send(
+				"I restarted mid-task again, so I'm not resuming on my own. Send a message to continue.",
+			)
+			.catch(() => {});
+		return;
+	}
+
+	logger.info({ channelId: run.channelId }, 'Resuming interrupted run');
+	await runAgent(
+		buildResumePrompt(run.pendingMessages),
+		channel as SendableChannels,
+		run.userId,
+		run.resumeCount + 1,
+	);
 }
 
 export function contextKey(
@@ -40,6 +98,7 @@ async function runAgent(
 	prompt: string,
 	channel: SendableChannels,
 	userId: string,
+	resumeCount = 0,
 ) {
 	const key = contextKey(channel, userId);
 	if (inboxes.get(key)?.push(prompt)) {
@@ -70,18 +129,21 @@ async function runAgent(
 			}, TYPING_INTERVAL_MS)
 		: undefined;
 	const controller = new AbortController();
-	activeController = controller;
+	activeRun = { channel, userId, inbox, controller, resumeCount };
 
 	try {
 		if (channel.isTextBased()) await channel.sendTyping();
 
-		const events = streamAgent({
-			prompt,
-			sessionId: getSession(key),
-			conversation: key,
-			abortController: controller,
-			inbox,
-		});
+		const events = saveSessionEarly(
+			streamAgent({
+				prompt,
+				sessionId: getSession(key),
+				conversation: key,
+				abortController: controller,
+				inbox,
+			}),
+			key,
+		);
 
 		const { sessionId } = await streamToDiscord(
 			events,
@@ -101,7 +163,7 @@ async function runAgent(
 		if (typingInterval) clearInterval(typingInterval);
 		inbox.close();
 		if (inboxes.get(key) === inbox) inboxes.delete(key);
-		activeController = null;
+		activeRun = null;
 		queuedRunCount--;
 		releaseQueue();
 	}
@@ -163,4 +225,22 @@ export async function handleAskMessage(message: Message, prompt: string) {
 		message.channel as SendableChannels,
 		message.author.id,
 	);
+}
+
+function buildResumePrompt(pendingMessages: string[]): string {
+	const notice =
+		'Wicek restarted while you were working on this conversation, most likely because of a deploy, and your last turn was cut off. Pick up where you left off. Check what already happened (pushes, deploys, clicks, sent messages) before repeating any action.';
+	if (pendingMessages.length === 0) return notice;
+
+	return `${notice}\n\nThe user also sent this while you were working:\n\n${pendingMessages.join('\n\n')}`;
+}
+
+async function* saveSessionEarly(
+	events: AsyncIterable<AgentEvent>,
+	key: string,
+): AsyncGenerator<AgentEvent> {
+	for await (const event of events) {
+		if (event.type === 'session') setSession(key, event.sessionId);
+		yield event;
+	}
 }

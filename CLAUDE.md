@@ -59,6 +59,8 @@ ArgoCD auto-syncs changes (typically within a minute).
 4. After merge, CI (wicek) or ArgoCD (homelab) rolls it out automatically
 5. To roll back, revert the `chore(wicek): deploy` commit in homelab
 
+**Restarts mid-task:** a deploy restarts your pod. If a conversation is running, Wicek saves it on shutdown and resumes it after startup with a notice, so you can wait for your own deploy and keep going. Don't ask the user to ping you once it's done. When resumed, check what already happened before repeating anything. This covers conversations only, not scheduled jobs or webhook runs.
+
 ## SSH Access
 
 Raspberry Pi (hosts the K3s cluster, Tailscale SSH auth): `ssh xxczaki@raspberrypi.wicek.svc.cluster.local`
@@ -137,7 +139,7 @@ Keep the /data root tidy – don't leave files there:
 - `/data/tmp/` – scratch scripts, downloads, config snapshots, and other one-off files
 - `/data/outbox/` – files to send to Discord
 - `/data/.pnpm-store` – pnpm store (kept on the same filesystem as the clones)
-- `/data/media`, `/data/attachments`, `/data/sessions.json`, `/data/webhooks.json` – managed by Wicek
+- `/data/media`, `/data/attachments`, `/data/sessions.json`, `/data/webhooks.json`, `/data/interrupted-run.json` – managed by Wicek
 - `/data/etf`, `/data/unifi` – skill state (holdings snapshots, UniFi change log)
 
 A weekly job deletes anything in `/data/tmp`, `/data/outbox`, `/data/media`, and `/data/attachments` older than 7 days. Save anything worth keeping to memory or a repo.
