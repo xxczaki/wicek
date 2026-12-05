@@ -42,6 +42,11 @@ const HOME_ASSISTANT_MCP = {
 	},
 };
 
+const AUTO_MODE_ALLOW_RULES = [
+	'$defaults',
+	"Monthly ifirma.pl bookkeeping by the account-browser agent, on ifirma.pl only, under Wydatki > Import dokumentów elektronicznych (E-Dokumenty): fetching purchase invoices from KSeF ('Pobierz z MM/YYYY'), marking the VOLKSWAGEN FINANCIAL SERVICES POLSKA invoice numbered .../MMYY/RM for that month as 'Koszt firmy' and 'Opłacony', and clicking 'Dokumenty są kompletne' for that month while declaring that no ZUS payment was made. The user approved exactly these actions as a standing routine. Other ifirma actions (other documents, declarations, payments, settings, changing the accounting month) are not covered.",
+];
+
 const AGENT_HOOKS = mergeHooks(
 	REDACTION_HOOKS,
 	MAIL_HOOKS,
@@ -85,6 +90,7 @@ export async function* streamAgent(
 				strictMcpConfig: options.withoutMcp,
 				includePartialMessages: true,
 				permissionMode: 'auto',
+				settings: { autoMode: { allow: AUTO_MODE_ALLOW_RULES } },
 				settingSources: ['user', 'project', 'local'],
 				systemPrompt: { type: 'preset', preset: 'claude_code' },
 				abortController: options.abortController,

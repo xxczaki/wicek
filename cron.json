@@ -19,5 +19,12 @@
     "timezone": "Europe/Berlin",
     "prompt": "Weekly maintenance. Work through each step, then reply with one short summary (a few bullets, under 800 characters).\n\n1. Memory – reconcile all of ~/.claude/projects/-app/memory following the Memory section in CLAUDE.md, and merge duplicates. When unsure, check transcripts from the last 30 days (~/.claude/projects/-app/*.jsonl), and drop time-sensitive facts (prices, holdings, versions) that you can't confirm.\n2. Layout – follow the Data Locations convention in CLAUDE.md. Move git clones in the /data root into /data/repos/ (skip any with uncommitted changes and mention them). Move other loose files and directories in the /data root into /data/tmp/. Never move anything listed in Data Locations, or lost+found.\n3. Cleanup – `find /data/tmp /data/outbox /data/media /data/attachments -mindepth 1 -mtime +7 -delete` (ignore missing directories), then remove empty directories left behind.\n4. pnpm store – `pnpm store prune --store-dir /data/.pnpm-store`.\n\nReport memory changes, files moved, and disk space reclaimed (`du -sh /data` before and after).",
     "targetUserId": "349213466743013376"
+  },
+  {
+    "name": "ifirma-monthly",
+    "schedule": "0 10 2 * *",
+    "timezone": "Europe/Berlin",
+    "prompt": "Monthly ifirma bookkeeping for the previous month (call it MM/YYYY). Use the account-browser agent, logged in to ifirma.pl, and give it this routine:\n\n1. Wydatki > Import dokumentów elektronicznych (E-Dokumenty), pick month MM in the month bar. If the month already shows 'Zamknięty', stop and report that.\n2. Click 'Pobierz z MM/YYYY' to fetch purchase invoices from KSeF.\n3. Expect exactly one new document: a VOLKSWAGEN FINANCIAL SERVICES POLSKA invoice numbered <number>/MMYY/RM (MMYY = the month being closed). If it is missing, there are other documents, or the number does not match, stop and report.\n4. Mark it 'Koszt firmy', then 'Opłacony' (always paid).\n5. Click 'Dokumenty są kompletne' and declare that no ZUS payment was made. If the dialog asks anything else that doesn't match this, stop and report instead of guessing.\n6. Confirm the month now shows 'Zamknięty' with 'Nie wykonano płatności do ZUS'.\n\nThe deadline is the 7th; uploads after the 10th cost extra. Reply with one short line per step result: the invoice number, and the final month status. If anything stopped the routine, say what is left for the user to do.",
+    "targetUserId": "349213466743013376"
   }
 ]
