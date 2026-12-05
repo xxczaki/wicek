@@ -63,22 +63,21 @@ function isAllowedPath(filePath: string): boolean {
 function imageData(toolResponse: unknown): string | undefined {
 	const content = Array.isArray(toolResponse)
 		? toolResponse
-		: typeof toolResponse === 'object' &&
-				toolResponse !== null &&
-				'content' in toolResponse &&
-				Array.isArray(toolResponse.content)
+		: isRecord(toolResponse) && Array.isArray(toolResponse.content)
 			? toolResponse.content
 			: [];
-	const image = content.find(
-		(block: unknown) =>
-			typeof block === 'object' &&
-			block !== null &&
-			'type' in block &&
-			block.type === 'image' &&
-			'data' in block &&
-			typeof block.data === 'string',
-	);
-	return image?.data;
+	for (const block of content) {
+		if (!isRecord(block) || block.type !== 'image') continue;
+		if (typeof block.data === 'string') return block.data;
+		if (isRecord(block.source) && typeof block.source.data === 'string') {
+			return block.source.data;
+		}
+	}
+	return undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null;
 }
 
 function context(text: string): HookJSONOutput {
