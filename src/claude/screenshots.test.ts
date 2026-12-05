@@ -36,7 +36,11 @@ describe('saveScreenshot', () => {
 		const filePath = join(DATA_DIRECTORY, 'outbox', 'page.png');
 		await mkdir(join(DATA_DIRECTORY, 'outbox'), { recursive: true });
 		try {
-			for (const response of [imageResponse(), { content: imageResponse() }]) {
+			for (const response of [
+				imageResponse(),
+				mcpImageResponse(),
+				{ content: mcpImageResponse() },
+			]) {
 				const output = await saveScreenshot(hookInput({ filePath }, response));
 				assert.match(additionalContext(output), /saved to/);
 				assert.equal((await readFile(filePath)).toString('base64'), PNG_BASE64);
@@ -48,6 +52,16 @@ describe('saveScreenshot', () => {
 });
 
 function imageResponse() {
+	return [
+		{ type: 'text', text: 'Took a screenshot' },
+		{
+			type: 'image',
+			source: { type: 'base64', media_type: 'image/png', data: PNG_BASE64 },
+		},
+	];
+}
+
+function mcpImageResponse() {
 	return [
 		{ type: 'text', text: 'Took a screenshot' },
 		{ type: 'image', data: PNG_BASE64, mimeType: 'image/png' },
