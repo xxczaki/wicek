@@ -194,6 +194,10 @@ accountBrowser:
     limits:
       memory: "1536Mi"
       cpu: "1000m"
+  # -- Timezone of the account browser. Sites compare it with the IP's location, and a mismatch
+  # can trigger bot checks such as Cloudflare Turnstile.
+  # @section -- Account Browser
+  timezone: Europe/Berlin
   # -- Port of the account browser's MCP server
   # @section -- Account Browser
   mcpPort: 8931

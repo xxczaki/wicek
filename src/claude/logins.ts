@@ -79,7 +79,7 @@ How to log in:
 - Check whether you're already logged in before logging in.
 - If the site emails a code, wait a few seconds after it says the code was sent, then call get_login_code. Retry once if it returns no codes.
 - If the site asks for a code from an authenticator app, type the otp placeholder into the code field. The extension fills the current code. If the field still shows the placeholder a few seconds later, the account has no authenticator set up in 1Password: report that. If a "don't ask again on this device" box is offered, tick it.
-- If a login needs something else (an SMS code, a passkey, a CAPTCHA, codes split across several boxes), stop and report what it asks for.
+- If a login needs something else (an SMS code, a passkey, a CAPTCHA, codes split across several boxes), stop and report what it asks for. The user can't see or use this browser, so never suggest they act in it.
 
 How to work:
 - Stay on the account's domains. Navigation elsewhere is blocked.
