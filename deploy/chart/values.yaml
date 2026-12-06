@@ -276,6 +276,7 @@ networkPolicy:
       - 8123
   cilium:
     # -- Domains the agent may reach over HTTPS. Everything else is denied (provider "cilium" only).
+    # Takes exact names or Cilium "*" wildcards, which match a single label (e.g. "*.discord.gg").
     # @section -- Network Policy
     allowedFQDNs: []
     # -- CIDRs the agent may reach over HTTPS, e.g. a LAN controller (provider "cilium" only).

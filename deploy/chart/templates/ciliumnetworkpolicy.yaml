@@ -39,10 +39,11 @@ spec:
             dns:
               - matchPattern: "*"
     {{- with .Values.networkPolicy.cilium.allowedFQDNs }}
-    # HTTPS to allowlisted domains – everything else is denied.
+    # HTTPS to allowlisted domains – everything else is denied. matchPattern
+    # takes exact names and "*" wildcards (one label, e.g. "*.discord.gg").
     - toFQDNs:
         {{- range . }}
-        - matchName: {{ . | quote }}
+        - matchPattern: {{ . | quote }}
         {{- end }}
       toPorts:
         - ports:
