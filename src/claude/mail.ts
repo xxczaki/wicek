@@ -227,7 +227,7 @@ function gatewayUrl(path: string, params: GatewayParams): URL {
 	return url;
 }
 
-function safeFilename(encoded: string | string[] | undefined): string {
+export function safeFilename(encoded: string | string[] | undefined): string {
 	let name = 'attachment';
 	try {
 		name = basename(decodeURIComponent(String(encoded ?? name)));
