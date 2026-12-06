@@ -15,15 +15,14 @@ import mail
 PLACEHOLDER_PREFIX = "WICEK_LOGIN_"
 USERNAME_DOMAIN = "wicek.invalid"
 PLACEHOLDER = re.compile(
-    rb"WICEK_LOGIN_([a-z0-9]+)_(USERNAME|PASSWORD|OTP)(?:(?:@|%40)wicek\.invalid)?",
+    rb"WICEK_LOGIN_([a-z0-9]+)_(USERNAME|PASSWORD)(?:(?:@|%40)wicek\.invalid)?",
     re.IGNORECASE,
 )
 FULL_PLACEHOLDER = re.compile(
-    r"WICEK_LOGIN_([a-z0-9]+)_(USERNAME@wicek\.invalid|PASSWORD|OTP)", re.IGNORECASE
+    r"WICEK_LOGIN_([a-z0-9]+)_(USERNAME@wicek\.invalid|PASSWORD)", re.IGNORECASE
 )
 ITEM_ID = re.compile(r"[a-z0-9]+")
-PURPOSES = ("USERNAME", "PASSWORD", "OTP")
-PURPOSE_NAMES = {"USERNAME": "username", "PASSWORD": "password", "OTP": "one-time code"}
+PURPOSES = ("USERNAME", "PASSWORD")
 CODE = re.compile(r"(?<!\d)\d{4,8}(?!\d)")
 OP_TIMEOUT_SECONDS = 20
 CODE_MAX_AGE = timedelta(minutes=10)
@@ -50,6 +49,8 @@ def respond(request: http.Request, auth: dict) -> http.Response:
             return mail.json_response(200, {"logins": list_logins(auth)})
         if url.path == "/code":
             return mail.json_response(200, login_codes(auth, params.get("item", "")))
+        if url.path == "/otp":
+            return mail.json_response(200, login_otp(auth, params.get("item", "")))
         return mail.json_response(404, {"error": f"Unknown endpoint {url.path}"})
     except (LoginError, mail.MailError) as error:
         return mail.json_response(error.status, {"error": str(error)})
@@ -104,7 +105,7 @@ def fill_value(auth: dict, placeholder_text: str, page_url: str) -> str:
 
     value = login_value(item, purpose)
     if value is None:
-        raise LoginError(404, f"The login has no {PURPOSE_NAMES[purpose]}")
+        raise LoginError(404, f"The login has no {purpose.lower()}")
     logger.info(f"login {item_id} {purpose.lower()} filled in page on {page.hostname}")
     return value
 
@@ -118,11 +119,20 @@ def list_logins(auth: dict) -> list[dict]:
             "placeholders": {
                 "username": placeholder(item["id"], "USERNAME"),
                 "password": placeholder(item["id"], "PASSWORD"),
-                "otp": placeholder(item["id"], "OTP"),
             },
         }
         for item in run_op(auth, "item", "list", "--categories", "Login")
     ]
+
+
+def login_otp(auth: dict, item_id: str) -> dict:
+    if not ITEM_ID.fullmatch(item_id):
+        raise LoginError(400, "item must be an id from /list")
+    code = authenticator_code(run_op(auth, "item", "get", item_id))
+    if code is None:
+        raise LoginError(404, "The login has no authenticator app in 1Password")
+    logger.info(f"login {item_id} one-time code handed out")
+    return {"code": code}
 
 
 def login_codes(auth: dict, item_id: str) -> dict:
@@ -190,20 +200,18 @@ def is_allowed(domains: set[str], host: str) -> bool:
     return any(host == domain or host.endswith(f".{domain}") for domain in domains)
 
 
+def authenticator_code(item: dict) -> str | None:
+    return next(
+        (
+            field.get("totp")
+            for field in item.get("fields", [])
+            if field.get("type") == "OTP" and field.get("totp")
+        ),
+        None,
+    )
+
+
 def login_value(item: dict, purpose: str) -> str | None:
-    if purpose == "OTP":
-        return next(
-            (
-                field.get("totp")
-                for field in item.get("fields", [])
-                if field.get("type") == "OTP" and field.get("totp")
-            ),
-            None,
-        )
-    return field_value(item, purpose)
-
-
-def field_value(item: dict, purpose: str) -> str | None:
     return next(
         (
             field.get("value")

@@ -36,7 +36,7 @@ const loginDomains = new Set<string>();
 const LOGINS_TOOLS = [
 	tool(
 		'list_logins',
-		'List the accounts you can log in to: item id, title, domains, and the placeholders to type as the username, password, and authenticator app code.',
+		'List the accounts you can log in to: item id, title, domains, and the placeholders to type as the username and password.',
 		{},
 		() => listLogins(),
 		READ_ONLY,
@@ -46,6 +46,13 @@ const LOGINS_TOOLS = [
 		'Get the code from the newest login email sent by an account in the last 10 minutes. Returns only the digit sequences found in it, most likely first.',
 		{ item: z.string().describe('Item id from list_logins') },
 		({ item }) => requestGateway('/code', { item }),
+		READ_ONLY,
+	),
+	tool(
+		'get_login_otp',
+		"Get the current code from the login's authenticator app in 1Password. Codes change every 30 seconds, so type it right away.",
+		{ item: z.string().describe('Item id from list_logins') },
+		({ item }) => requestGateway('/otp', { item }),
 		READ_ONLY,
 	),
 	...DOWNLOAD_TOOLS,
@@ -75,11 +82,11 @@ const ACCOUNT_AGENT_TOOLS = [
 const ACCOUNT_AGENT_PROMPT = `You use websites logged in as the user and report back to the agent that delegated to you. You have browser tools, login tools, and download tools, nothing else.
 
 How to log in:
-- Start with list_logins. It names each account's domains and the placeholders to type as the username, password, and authenticator app code (otp). A browser extension replaces them with the real values inside the page a moment after you type them, so a username field may then show the real value. Never ask for, read back, or repeat the real values.
+- Start with list_logins. It names each account's domains and the placeholders to type as the username and password. A browser extension replaces them with the real values inside the page a moment after you type them, so a username field may then show the real value. Never ask for, read back, or repeat the real values. Login codes are fine to type, but don't repeat them in your report.
 - Check whether you're already logged in before logging in.
 - If the site emails a code, wait a few seconds after it says the code was sent, then call get_login_code. Retry once if it returns no codes.
-- If the site asks for a code from an authenticator app, type the otp placeholder into the code field. The extension fills the current code. If the field still shows the placeholder a few seconds later, the account has no authenticator set up in 1Password: report that. If a "don't ask again on this device" box is offered, tick it.
-- If a login needs something else (an SMS code, a passkey, a CAPTCHA, codes split across several boxes), stop and report what it asks for. The user can't see or use this browser, so never suggest they act in it.
+- If the site asks for a code from an authenticator app, call get_login_otp and type the code right away, however the page lays out the field (one box, or one box per digit: click the first box and type the digits). If a "don't ask again on this device" box is offered, tick it. If get_login_otp says there's no authenticator, report that.
+- If a login needs something else (an SMS code, a passkey, a CAPTCHA), stop and report what it asks for. The user can't see or use this browser, so never suggest they act in it.
 
 How to work:
 - Stay on the account's domains. Navigation elsewhere is blocked.

@@ -65,11 +65,6 @@ def login_request(host: str, content_type: str, body: bytes):
             b'{"u":"wicek_login_abc123_username@wicek.invalid","p":"WICEK_LOGIN_abc123_PASSWORD"}',
             b'{"u":"me@example.com","p":"p&ss \\"w\\""}',
         ),
-        (
-            "application/x-www-form-urlencoded",
-            b"otpCode=WICEK_LOGIN_abc123_OTP&rememberDevice=true",
-            b"otpCode=042137&rememberDevice=true",
-        ),
     ],
 )
 def test_fills_placeholders_on_the_items_domains(content_type, body, expected):
@@ -104,9 +99,24 @@ def test_lists_logins_without_values():
         "placeholders": {
             "username": "WICEK_LOGIN_abc123_USERNAME@wicek.invalid",
             "password": "WICEK_LOGIN_abc123_PASSWORD",
-            "otp": "WICEK_LOGIN_abc123_OTP",
         },
     }
+
+
+def test_returns_the_current_authenticator_code():
+    assert logins.login_otp(AUTH, "abc123") == {"code": "042137"}
+
+
+def test_refuses_authenticator_codes_for_bad_or_missing_items(monkeypatch):
+    with pytest.raises(logins.LoginError) as invalid:
+        logins.login_otp(AUTH, "../list")
+    assert invalid.value.status == 400
+
+    without_otp = {**ITEM, "fields": ITEM["fields"][:2]}
+    monkeypatch.setattr(logins, "run_op", lambda auth, *args: without_otp)
+    with pytest.raises(logins.LoginError) as missing:
+        logins.login_otp(AUTH, "abc123")
+    assert missing.value.status == 404
 
 
 def test_returns_codes_from_recent_mail_by_the_items_domain(monkeypatch):

@@ -201,7 +201,7 @@ accountBrowser:
   # -- Port of the account browser's MCP server
   # @section -- Account Browser
   mcpPort: 8931
-  # -- Port of the account browser's login gateway (list_logins, get_login_code)
+  # -- Port of the account browser's login gateway (list_logins, get_login_code, get_login_otp)
   # @section -- Account Browser
   gatewayPort: 3128
   # -- Auth of the login gateway: a `logins` broker auth (see the wicek README). Its secrets

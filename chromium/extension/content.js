@@ -1,5 +1,5 @@
 const PLACEHOLDER =
-	/^WICEK_LOGIN_[a-z0-9]+_(?:USERNAME@wicek\.invalid|PASSWORD|OTP)$/i;
+	/^WICEK_LOGIN_[a-z0-9]+_(?:USERNAME@wicek\.invalid|PASSWORD)$/i;
 const PLACEHOLDER_START = 'WICEK_LOGIN_';
 const pendingFields = new WeakSet();
 const removedMaxLengths = new WeakMap();
