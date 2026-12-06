@@ -50,6 +50,8 @@ def respond(request: http.Request, auth: dict) -> http.Response:
             return mail.json_response(200, {"logins": list_logins(auth)})
         if url.path == "/code":
             return mail.json_response(200, login_codes(auth, params.get("item", "")))
+        if url.path == "/otp":
+            return mail.json_response(200, login_otp(auth, params.get("item", "")))
         return mail.json_response(404, {"error": f"Unknown endpoint {url.path}"})
     except (LoginError, mail.MailError) as error:
         return mail.json_response(error.status, {"error": str(error)})
@@ -123,6 +125,16 @@ def list_logins(auth: dict) -> list[dict]:
         }
         for item in run_op(auth, "item", "list", "--categories", "Login")
     ]
+
+
+def login_otp(auth: dict, item_id: str) -> dict:
+    if not ITEM_ID.fullmatch(item_id):
+        raise LoginError(400, "item must be an id from /list")
+    code = login_value(run_op(auth, "item", "get", item_id), "OTP")
+    if code is None:
+        raise LoginError(404, "The login has no authenticator app in 1Password")
+    logger.info(f"login {item_id} one-time code handed out")
+    return {"code": code}
 
 
 def login_codes(auth: dict, item_id: str) -> dict:

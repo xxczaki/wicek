@@ -109,6 +109,22 @@ def test_lists_logins_without_values():
     }
 
 
+def test_returns_the_current_authenticator_code():
+    assert logins.login_otp(AUTH, "abc123") == {"code": "042137"}
+
+
+def test_refuses_authenticator_codes_for_bad_or_missing_items(monkeypatch):
+    with pytest.raises(logins.LoginError) as invalid:
+        logins.login_otp(AUTH, "../list")
+    assert invalid.value.status == 400
+
+    without_otp = {**ITEM, "fields": ITEM["fields"][:2]}
+    monkeypatch.setattr(logins, "run_op", lambda auth, *args: without_otp)
+    with pytest.raises(logins.LoginError) as missing:
+        logins.login_otp(AUTH, "abc123")
+    assert missing.value.status == 404
+
+
 def test_returns_codes_from_recent_mail_by_the_items_domain(monkeypatch):
     now = datetime.now(UTC)
     messages = [
