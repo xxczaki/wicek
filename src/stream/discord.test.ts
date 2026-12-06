@@ -447,3 +447,61 @@ test('a steering message starts a new Discord message', async () => {
 	);
 	assert.deepEqual(sent.send, ['Checking mail', 'Switching to banking']);
 });
+
+test('empty quote lines render as blank lines instead of a literal >', async () => {
+	const { channel, sent } = createMockChannel();
+	const draft = '> Hi Anna,\n>\n> here is the file.\n> \n> Thanks';
+	await streamToDiscord(
+		events(
+			{ type: 'text', content: draft },
+			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text: draft },
+		),
+		channel,
+	);
+	assert.equal(sent.send[0], '> Hi Anna,\n\n> here is the file.\n\n> Thanks');
+});
+
+test('empty quote lines inside code blocks are left alone', async () => {
+	const { channel, sent } = createMockChannel();
+	const code = '```\n>\n```';
+	await streamToDiscord(
+		events(
+			{ type: 'text', content: code },
+			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text: code },
+		),
+		channel,
+	);
+	assert.equal(sent.send[0], code);
+});
+
+test('long text splits at a paragraph break, not inside a quote', async () => {
+	const { channel, sent } = createMockChannel();
+	const intro = 'a'.repeat(1200);
+	const quote = Array.from({ length: 8 }, () => `> ${'q'.repeat(100)}`).join(
+		'\n',
+	);
+	const text = `${intro}\n\n${quote}`;
+	await streamToDiscord(
+		events(
+			{ type: 'text', content: text },
+			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text },
+		),
+		channel,
+	);
+	assert.deepEqual(sent.send, [intro, quote]);
+});
+
+test('long text does not split inside a code block', async () => {
+	const { channel, sent } = createMockChannel();
+	const intro = 'a'.repeat(1000);
+	const code = `\`\`\`\n${Array.from({ length: 10 }, () => 'c'.repeat(90)).join('\n')}\n\`\`\``;
+	const text = `${intro}\n${code}`;
+	await streamToDiscord(
+		events(
+			{ type: 'text', content: text },
+			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text },
+		),
+		channel,
+	);
+	assert.deepEqual(sent.send, [intro, code]);
+});

@@ -85,8 +85,7 @@ export async function streamToDiscord(
 		while (buffer.length > SAFE_LIMIT) {
 			const splitAt = findSplitPoint(buffer, SAFE_LIMIT);
 			const chunk = buffer.slice(0, splitAt);
-			buffer = buffer.slice(splitAt);
-			if (buffer.startsWith('\n')) buffer = buffer.slice(1);
+			buffer = buffer.slice(splitAt).replace(/^\n+/, '');
 			if (isThinking && !buffer.startsWith('>')) buffer = `> ${buffer}`;
 
 			if (currentMessage) {
@@ -248,14 +247,14 @@ export async function sendDirectMessage(
 
 function sendText(channel: MessageTarget, content: string) {
 	return channel.send({
-		content: redactSecrets(content),
+		content: formatForDiscord(redactSecrets(content)),
 		flags: MessageFlags.SuppressEmbeds,
 	});
 }
 
 function editText(message: Message, content: string) {
 	return message.edit({
-		content: redactSecrets(content),
+		content: formatForDiscord(redactSecrets(content)),
 		flags: MessageFlags.SuppressEmbeds,
 	});
 }
@@ -288,15 +287,68 @@ function splitText(text: string, limit: number): string[] {
 	while (remaining.length > limit) {
 		const splitAt = findSplitPoint(remaining, limit);
 		chunks.push(remaining.slice(0, splitAt));
-		remaining = remaining.slice(splitAt).replace(/^\n/, '');
+		remaining = remaining.slice(splitAt).replace(/^\n+/, '');
 	}
 	chunks.push(remaining);
 	return chunks;
 }
 
 function findSplitPoint(text: string, limit: number): number {
-	const newlineAt = text.lastIndexOf('\n', limit);
-	return newlineAt > limit / 2 ? newlineAt : limit;
+	const minimum = limit / 2;
+	const fenceRanges = findFenceRanges(text);
+	const isOutsideFence = (index: number) =>
+		!fenceRanges.some(([start, end]) => index > start && index < end);
+
+	const paragraphBreak = findLastBreak(text, '\n\n', limit, isOutsideFence);
+	if (paragraphBreak > minimum) return paragraphBreak;
+
+	const lineBreak = findLastBreak(text, '\n', limit, isOutsideFence);
+	if (lineBreak > minimum) return lineBreak;
+
+	const anyLineBreak = text.lastIndexOf('\n', limit);
+	return anyLineBreak > minimum ? anyLineBreak : limit;
+}
+
+function findLastBreak(
+	text: string,
+	separator: string,
+	limit: number,
+	isAllowed: (index: number) => boolean,
+): number {
+	let index = text.lastIndexOf(separator, limit - separator.length);
+	while (index > 0 && !isAllowed(index)) {
+		index = text.lastIndexOf(separator, index - 1);
+	}
+	return index;
+}
+
+function findFenceRanges(text: string): [number, number][] {
+	const ranges: [number, number][] = [];
+	let openAt: number | null = null;
+	for (const match of text.matchAll(/^```/gm)) {
+		if (openAt === null) {
+			openAt = match.index;
+		} else {
+			ranges.push([openAt, match.index]);
+			openAt = null;
+		}
+	}
+	if (openAt !== null) ranges.push([openAt, text.length]);
+	return ranges;
+}
+
+// Discord shows a lone `>` literally instead of as an empty quote line, so
+// blank lines inside a quote become plain blank lines between quote blocks.
+function formatForDiscord(text: string): string {
+	let isInFence = false;
+	return text
+		.split('\n')
+		.map((line) => {
+			if (line.startsWith('```')) isInFence = !isInFence;
+			if (!isInFence && /^>[ \t]*$/.test(line)) return '';
+			return line;
+		})
+		.join('\n');
 }
 
 function ensureLineStart(buf: string): string {
