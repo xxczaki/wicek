@@ -99,6 +99,10 @@ spec:
           env:
             - name: DOWNLOAD_DIR
               value: /downloads
+            {{- with .Values.accountBrowser.timezone }}
+            - name: TZ
+              value: {{ . | quote }}
+            {{- end }}
           securityContext:
             {{- toYaml $securityContext | nindent 12 }}
           volumeMounts:
