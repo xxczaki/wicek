@@ -17,6 +17,7 @@ data:
 ---
 # The account browser: Chromium, its login broker, and the MCP server that drives it. Wicek only reaches the MCP
 # server and the login gateway, never Chromium's debugging port, so filled-in logins stay here.
+# Chromium saves downloads to a volume the MCP server serves read-only at /downloads.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -95,12 +96,17 @@ spec:
             - sh
             - -c
             - exec /usr/local/bin/chromium-run --proxy-server=127.0.0.1:{{ .Values.broker.browserPort }} --ignore-certificate-errors-spki-list="$(cat /run/broker-ca/spki)" --disable-extensions-except=/opt/wicek-extension --load-extension=/opt/wicek-extension
+          env:
+            - name: DOWNLOAD_DIR
+              value: /downloads
           securityContext:
             {{- toYaml $securityContext | nindent 12 }}
           volumeMounts:
             - name: broker-ca
               mountPath: /run/broker-ca
               readOnly: true
+            - name: downloads
+              mountPath: /downloads
           {{- with .Values.accountBrowser.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
@@ -114,6 +120,8 @@ spec:
               value: {{ .Values.accountBrowser.mcpPort | quote }}
             - name: HOME
               value: /tmp
+            - name: DOWNLOADS_DIR
+              value: /downloads
           ports:
             - name: mcp
               containerPort: {{ .Values.accountBrowser.mcpPort }}
@@ -128,6 +136,9 @@ spec:
           volumeMounts:
             - name: mcp-tmp
               mountPath: /tmp
+            - name: downloads
+              mountPath: /downloads
+              readOnly: true
           {{- with .Values.accountBrowser.mcpResources }}
           resources:
             {{- toYaml . | nindent 12 }}
@@ -143,6 +154,9 @@ spec:
           emptyDir: {}
         - name: mcp-tmp
           emptyDir: {}
+        - name: downloads
+          emptyDir:
+            sizeLimit: 512Mi
         {{- range .Values.accountBrowser.secrets }}
         - name: secret-{{ .name }}
           secret:

@@ -19,6 +19,12 @@ while [ ! -S /tmp/.X11-unix/X99 ]; do
 	sleep 0.1
 done
 
+PROFILE_DIR=/tmp/chromium-profile
+if [ -n "${DOWNLOAD_DIR:-}" ] && [ ! -e "$PROFILE_DIR/Default/Preferences" ]; then
+	mkdir -p "$PROFILE_DIR/Default"
+	printf '{"download":{"default_directory":"%s","prompt_for_download":false,"directory_upgrade":true}}\n' "$DOWNLOAD_DIR" >"$PROFILE_DIR/Default/Preferences"
+fi
+
 exec chromium \
 	--no-memcheck \
 	--no-sandbox \
@@ -29,5 +35,5 @@ exec chromium \
 	--remote-debugging-address=127.0.0.1 \
 	--remote-debugging-port=9222 \
 	--remote-allow-origins='*' \
-	--user-data-dir=/tmp/chromium-profile \
+	--user-data-dir="$PROFILE_DIR" \
 	"$@"

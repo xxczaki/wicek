@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import {
 	createServer,
 	type IncomingMessage,
@@ -12,6 +13,7 @@ import {
 	CallToolRequestSchema,
 	ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
+import { findDownload, listDownloads } from './browser/downloads.ts';
 import { allowedTools, sanitizeCall } from './browser/tools.ts';
 import logger from './utils/logger.ts';
 
@@ -32,6 +34,8 @@ const CHROME_DEVTOOLS_MCP_ARGS = [
 	'--categoryMemory=false',
 	...BLOCKED_URL_PATTERNS.map((pattern) => `--blockedUrlPattern=${pattern}`),
 ];
+const DOWNLOADS_DIR = process.env.DOWNLOADS_DIR ?? '/downloads';
+const DOWNLOADS_PATH_PREFIX = '/downloads/';
 const MAX_SESSIONS = 4;
 const SESSION_IDLE_MS = 15 * 60_000;
 const SESSION_SWEEP_INTERVAL_MS = 60_000;
@@ -56,6 +60,16 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
 	const path = new URL(request.url ?? '/', 'http://localhost').pathname;
 	if (request.method === 'GET' && path === '/healthz') {
 		return respond(response, 200, 'ok');
+	}
+	if (request.method === 'GET' && path === '/downloads') {
+		response.writeHead(200, { 'content-type': 'application/json' });
+		return response.end(JSON.stringify(await listDownloads(DOWNLOADS_DIR)));
+	}
+	if (request.method === 'GET' && path.startsWith(DOWNLOADS_PATH_PREFIX)) {
+		return sendDownload(
+			decodeURIComponent(path.slice(DOWNLOADS_PATH_PREFIX.length)),
+			response,
+		);
 	}
 	if (path !== '/mcp') return respond(response, 404, 'Not found');
 
@@ -122,6 +136,15 @@ async function openSession(): Promise<StreamableHTTPServerTransport> {
 	};
 	await server.connect(transport);
 	return transport;
+}
+
+async function sendDownload(name: string, response: ServerResponse) {
+	const filePath = await findDownload(DOWNLOADS_DIR, name);
+	if (!filePath) return respond(response, 404, 'No such download');
+	response.writeHead(200, { 'content-type': 'application/octet-stream' });
+	createReadStream(filePath)
+		.on('error', () => response.destroy())
+		.pipe(response);
 }
 
 function closeIdleSessions() {
