@@ -1,3 +1,4 @@
+import base64
 import json
 import logging
 import os
@@ -6,6 +7,7 @@ import subprocess
 import tempfile
 from datetime import UTC, datetime, timedelta
 from email.utils import parseaddr
+from pathlib import Path
 from urllib.parse import parse_qs, quote_plus, urlsplit
 
 from mitmproxy import http
@@ -110,6 +112,29 @@ def fill_value(auth: dict, placeholder_text: str, page_url: str) -> str:
     return value
 
 
+def login_file(auth: dict, page_url: str) -> dict:
+    page = urlsplit(page_url)
+    if page.scheme != "https" or not page.hostname:
+        raise LoginError(403, "Login files are only attached on HTTPS pages")
+
+    for summary in run_op(auth, "item", "list", "--categories", "Login"):
+        if not any(
+            is_file_page(url.get("href", ""), page) for url in summary.get("urls", [])
+        ):
+            continue
+        item = run_op(auth, "item", "get", summary["id"])
+        files = item.get("files", [])
+        if len(files) != 1:
+            continue
+        data = read_file(auth, item["id"], files[0]["id"])
+        logger.info(f"login {item['id']} file attached in page on {page.hostname}")
+        return {
+            "name": files[0]["name"],
+            "data": base64.b64encode(data).decode(),
+        }
+    raise LoginError(404, "No login file for this page")
+
+
 def list_logins(auth: dict) -> list[dict]:
     return [
         {
@@ -171,11 +196,7 @@ def login_codes(auth: dict, item_id: str) -> dict:
 def run_op(auth: dict, *args: str):
     result = subprocess.run(
         ["op", *args, "--vault", auth["vault"], "--format", "json"],
-        env={
-            "PATH": os.environ["PATH"],
-            "HOME": tempfile.gettempdir(),
-            "OP_SERVICE_ACCOUNT_TOKEN": read(auth["tokenFile"]),
-        },
+        env=op_environment(auth),
         capture_output=True,
         text=True,
         timeout=OP_TIMEOUT_SECONDS,
@@ -183,6 +204,47 @@ def run_op(auth: dict, *args: str):
     if result.returncode != 0:
         raise LoginError(502, f"1Password: {result.stderr.strip()}")
     return json.loads(result.stdout)
+
+
+def read_file(auth: dict, item_id: str, file_id: str) -> bytes:
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory, "file")
+        result = subprocess.run(
+            [
+                "op",
+                "read",
+                f"op://{auth['vault']}/{item_id}/{file_id}",
+                "--out-file",
+                str(path),
+                "--force",
+            ],
+            env=op_environment(auth),
+            capture_output=True,
+            text=True,
+            timeout=OP_TIMEOUT_SECONDS,
+        )
+        if result.returncode != 0:
+            raise LoginError(502, f"1Password: {result.stderr.strip()}")
+        return path.read_bytes()
+
+
+def op_environment(auth: dict) -> dict:
+    return {
+        "PATH": os.environ["PATH"],
+        "HOME": tempfile.gettempdir(),
+        "OP_SERVICE_ACCOUNT_TOKEN": read(auth["tokenFile"]),
+    }
+
+
+def is_file_page(href: str, page) -> bool:
+    url = urlsplit(href if "://" in href else f"https://{href}")
+    login_path = url.path.rstrip("/")
+    return (
+        url.scheme == "https"
+        and bool(login_path)
+        and url.hostname == page.hostname
+        and (page.path == login_path or page.path.startswith(f"{login_path}/"))
+    )
 
 
 def item_domains(item: dict) -> set[str]:

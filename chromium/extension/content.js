@@ -6,6 +6,7 @@ const removedMaxLengths = new WeakMap();
 
 window.addEventListener('input', fillPlaceholder, true);
 window.addEventListener('change', fillPlaceholder, true);
+window.addEventListener('click', attachLoginFile, true);
 
 async function fillPlaceholder(event) {
 	const field = event.target;
@@ -24,6 +25,23 @@ async function fillPlaceholder(event) {
 	} finally {
 		pendingFields.delete(field);
 	}
+}
+
+async function attachLoginFile(event) {
+	const field = event.target;
+	if (!(field instanceof HTMLInputElement) || field.type !== 'file') return;
+	event.preventDefault();
+
+	const file = await chrome.runtime.sendMessage({ type: 'file' });
+	if (file === null) return;
+	const bytes = Uint8Array.from(atob(file.data), (character) =>
+		character.charCodeAt(0),
+	);
+	const transfer = new DataTransfer();
+	transfer.items.add(new File([bytes], file.name));
+	field.files = transfer.files;
+	field.dispatchEvent(new Event('input', { bubbles: true }));
+	field.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
 function adjustMaxLength(field) {

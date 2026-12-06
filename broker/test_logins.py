@@ -160,3 +160,60 @@ def test_returns_codes_from_recent_mail_by_the_items_domain(monkeypatch):
     assert result["codes"] == ["482913", "1234"]
     with pytest.raises(logins.LoginError):
         logins.login_codes(AUTH, "../vault")
+
+
+FILE_ITEM = {
+    "id": "elster1",
+    "title": "ELSTER",
+    "urls": [{"href": "https://www.elster.de/eportal/login/softpse"}],
+    "files": [{"id": "file1", "name": "elster.pfx"}],
+    "fields": [{"purpose": "PASSWORD", "value": "secret"}],
+}
+
+
+@pytest.fixture
+def file_login(monkeypatch):
+    monkeypatch.setattr(
+        logins,
+        "run_op",
+        lambda auth, *args: (
+            [ITEM, FILE_ITEM] if args[:2] == ("item", "list") else FILE_ITEM
+        ),
+    )
+    monkeypatch.setattr(logins, "read_file", lambda auth, item, file: b"\x30\x82pfx")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.elster.de/eportal/login/softpse",
+        "https://www.elster.de/eportal/login/softpse/step?x=1",
+    ],
+)
+def test_attaches_the_login_file_on_its_login_page(file_login, url):
+    assert logins.login_file(AUTH, url) == {"name": "elster.pfx", "data": "MIJwZng="}
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.elster.de/eportal/belegnachreichung",
+        "https://www.elster.de/eportal/login/softpsex",
+        "https://evil.example/eportal/login/softpse",
+        "http://www.elster.de/eportal/login/softpse",
+    ],
+)
+def test_refuses_the_login_file_elsewhere(file_login, url):
+    with pytest.raises(logins.LoginError):
+        logins.login_file(AUTH, url)
+
+
+def test_never_attaches_files_by_domain_alone(monkeypatch):
+    item = {**FILE_ITEM, "urls": [{"href": "https://www.elster.de"}]}
+    monkeypatch.setattr(
+        logins,
+        "run_op",
+        lambda auth, *args: [item] if args[:2] == ("item", "list") else item,
+    )
+    with pytest.raises(logins.LoginError):
+        logins.login_file(AUTH, "https://www.elster.de/eportal/login/softpse")
