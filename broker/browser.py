@@ -11,6 +11,7 @@ import mail
 CONFIG_PATH = os.environ.get("BROKER_CONFIG", "/etc/broker/config.json")
 FILL_HOST = "logins.broker"
 FILL_PATH = "/fill"
+FILE_PATH = "/file"
 EXTENSION_ORIGIN = "chrome-extension://eajfecbeimkiabplgnijkincnflnapmd"
 
 
@@ -26,15 +27,17 @@ class BrowserLogins:
 
 
 def fill(request: http.Request, auth: dict) -> http.Response:
-    if request.path.split("?")[0] != FILL_PATH or request.method != "POST":
+    path = request.path.split("?")[0]
+    if path not in (FILL_PATH, FILE_PATH) or request.method != "POST":
         return mail.json_response(404, {"error": "Not found"})
     if request.headers.get("origin") != EXTENSION_ORIGIN:
         return mail.json_response(403, {"error": "Only the fill extension may ask"})
     try:
         body = json.loads(request.get_text() or "{}")
-        value = logins.fill_value(
-            auth, str(body.get("placeholder", "")), str(body.get("url", ""))
-        )
+        page_url = str(body.get("url", ""))
+        if path == FILE_PATH:
+            return mail.json_response(200, logins.login_file(auth, page_url))
+        value = logins.fill_value(auth, str(body.get("placeholder", "")), page_url)
         return mail.json_response(200, {"value": value})
     except json.JSONDecodeError:
         return mail.json_response(400, {"error": "Expected a JSON body"})

@@ -86,6 +86,7 @@ How to log in:
 - Check whether you're already logged in before logging in.
 - If the site emails a code, wait a few seconds after it says the code was sent, then call get_login_code. Retry once if it returns no codes.
 - If the site asks for a code from an authenticator app, call get_login_otp and type the code right away, however the page lays out the field (one box, or one box per digit: click the first box and type the digits). If a "don't ask again on this device" box is offered, tick it. If get_login_otp says there's no authenticator, report that.
+- If the site logs in with a certificate or key file (e.g. ELSTER's Zertifikatsdatei), click its file field or choose button. The browser attaches the login's file by itself, without a file dialog. Then type the password placeholder in the password field.
 - If a login needs something else (an SMS code, a passkey, a CAPTCHA), stop and report what it asks for. The user can't see or use this browser, so never suggest they act in it.
 
 How to work:

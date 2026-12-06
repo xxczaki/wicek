@@ -90,3 +90,20 @@ def test_reports_logins_without_a_password(monkeypatch):
         {"placeholder": "WICEK_LOGIN_abc123_PASSWORD", "url": "https://check24.de/"}
     )
     assert answer(request) == (404, {"error": "The login has no password"})
+
+
+def test_hands_the_login_file_to_the_extension(monkeypatch):
+    monkeypatch.setattr(
+        logins, "login_file", lambda auth, url: {"name": "elster.pfx", "data": "eA=="}
+    )
+    request = fill_request({"url": "https://www.elster.de/eportal/login/softpse"})
+    request.path = "/file"
+    assert answer(request) == (200, {"name": "elster.pfx", "data": "eA=="})
+
+
+def test_refuses_login_files_to_anyone_but_the_extension():
+    request = fill_request(
+        {"url": "https://www.elster.de/eportal/login/softpse"}, origin="null"
+    )
+    request.path = "/file"
+    assert answer(request)[0] == 403
