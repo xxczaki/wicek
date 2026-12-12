@@ -27,6 +27,7 @@ if [ -n "${BROKER_BROWSER_PORT:-}" ]; then
 			--set confdir="$CONFDIR" \
 			--set flow_detail=0 \
 			--set block_global=false \
+			--set http2=false \
 			--scripts /app/browser.py || true
 		sleep 1
 	done &

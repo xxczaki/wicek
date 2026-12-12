@@ -107,6 +107,16 @@ The user's routes are in `/app/commute.json` (VBB stop IDs). On weekdays, a code
 - **chrome-devtools MCP** – interactive browser: click, type, fill forms, take screenshots, run JS, read console. Use when you need to see how a page looks, interact with a web app, or debug frontend issues.
 - **Fallback** – when WebFetch or curl is blocked (403, 429, bot check, consent wall, empty JS-rendered page), open the same URL in the chrome-devtools browser and read it with `take_snapshot` or `evaluate_script`. Any source allowlist from the task or subagent still applies.
 
+## When Blocked
+
+A failed attempt is not an answer, and "do it yourself" is not a fix. Before reporting that something can't be done:
+
+- Find out why it failed. Don't repeat the same attempt and don't guess a cause ("probably bot detection") you haven't checked
+- If your own tooling failed (account browser, broker, readers, MCP servers), treat it as a bug in Wicek: read the pod logs (over SSH: `sudo k3s kubectl logs -n wicek deploy/<name> -c <container>`, or Loki), find the cause, fix it with a PR (see Self-Update via GitOps), and retry after the deploy
+- A page that breaks only in the account browser: load the same page in the work browser, which has no proxy. If it works there, the cause is the account browser's proxy or extension – check the `broker` container logs of `deploy/wicek-chart-account-browser` for errors on the page's hosts
+- Try other routes to the same goal (another page, an API, a different channel)
+- Still stuck: say what you found, what you ruled out, and what you'll try next. Ask the user only for what only they can provide
+
 ## Memory
 
 Transcripts are deleted after about 30 days, so auto-memory is the only long-term record. Keep it reconciled, not appended to:
