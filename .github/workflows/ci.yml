@@ -159,7 +159,7 @@ jobs:
           fi
       - name: Deploy to homelab
         if: steps.source.outputs.enabled == 'true'
-        uses: xxczaki/actions/commit-via-api@2055f70b487aac8d86315ce4eb26028931f60cd6 # v1.0.0
+        uses: xxczaki/actions/commit-via-api@1e384f1ffb77284a4bc09e56dfb3d511ce9a52e1 # v1.1.0
         env:
           SHA: ${{ github.sha }}
           APP_FILE: apps/wicek/chart.yaml
@@ -169,6 +169,7 @@ jobs:
           branch: main
           working-directory: homelab
           message: "chore(wicek): deploy ${{ github.sha }}"
+          body: "Co-authored-by: Antoni Kępiński <22645979+xxczaki@users.noreply.github.com>"
           apply: |
             yq -i '(select(.kind == "Application") | .spec.source.targetRevision) = strenv(SHA) | (select(.kind == "Application") | .spec.source.helm.valuesObject.image.tag) = strenv(SHA)' "$APP_FILE"
             git add "$APP_FILE"
