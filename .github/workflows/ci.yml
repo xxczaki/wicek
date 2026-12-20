@@ -53,13 +53,13 @@ jobs:
       - run: ruff format --check broker && ruff check broker
       - run: pytest broker
 
-  deploy:
+  build:
     if: github.ref == 'refs/heads/main'
     needs: [lint, typecheck, test, broker]
     permissions:
       contents: read
       packages: write
-    name: Build and deploy
+    name: Build and push images
     runs-on: ubuntu-26.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -131,14 +131,17 @@ jobs:
           annotations: ${{ steps.chromiumMeta.outputs.annotations }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Create GitHub App token
-        id: app-token
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ vars.GITOPS_APP_CLIENT_ID }}
-          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
-          repositories: homelab
-          permission-contents: write
+
+  deploy:
+    needs: build
+    name: Deploy to homelab
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment:
+      name: gitops
+      deployment: false
+    steps:
       - name: Checkout homelab repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -157,6 +160,15 @@ jobs:
           else
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Create GitHub App token
+        if: steps.source.outputs.enabled == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.GITOPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+          repositories: homelab
+          permission-contents: write
       - name: Deploy to homelab
         if: steps.source.outputs.enabled == 'true'
         uses: xxczaki/actions/commit-via-api@1e384f1ffb77284a4bc09e56dfb3d511ce9a52e1 # v1.1.0
