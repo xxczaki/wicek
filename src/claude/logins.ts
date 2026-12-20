@@ -36,9 +36,26 @@ const loginDomains = new Set<string>();
 const LOGINS_TOOLS = [
 	tool(
 		'list_logins',
-		'List the accounts you can log in to: item id, title, domains, and the placeholders to type as the username and password.',
-		{},
-		() => listLogins(),
+		'Search shared logins by title or domain. Pass the item id to account-browser for signed-in work. Use nextOffset to continue.',
+		{
+			query: z.string().optional(),
+			offset: z.number().int().min(0).optional(),
+			limit: z.number().int().min(1).max(100).optional(),
+		},
+		({ query, offset, limit }) =>
+			withLogins((logins) => loginPage(logins, query, offset, limit)),
+		READ_ONLY,
+	),
+	tool(
+		'get_login',
+		'Get the domains and credential placeholders for one login before browsing.',
+		{ item: z.string().describe('Item id from list_logins') },
+		({ item }) =>
+			withLogins((logins) => {
+				const login = logins.find((entry) => entry.item === item);
+				for (const domain of login?.domains ?? []) loginDomains.add(domain);
+				return login;
+			}),
 		READ_ONLY,
 	),
 	tool(
@@ -82,7 +99,7 @@ const ACCOUNT_AGENT_TOOLS = [
 const ACCOUNT_AGENT_PROMPT = `You use websites logged in as the user and report back to the agent that delegated to you. You have browser tools, login tools, and download tools, nothing else.
 
 How to log in:
-- Start with list_logins. It names each account's domains and the placeholders to type as the username and password. A browser extension replaces them with the real values inside the page a moment after you type them, so a username field may then show the real value. Never ask for, read back, or repeat the real values. Login codes are fine to type, but don't repeat them in your report.
+- Use the delegated item id or search list_logins by title or domain. Call get_login with that id before browsing. It returns the account's domains and the placeholders to type as the username and password. A browser extension replaces them with the real values inside the page a moment after you type them, so a username field may then show the real value. Never ask for, read back, or repeat the real values. Login codes are fine to type, but don't repeat them in your report.
 - Check whether you're already logged in before logging in.
 - If the site emails a code, wait a few seconds after it says the code was sent, then call get_login_code. Retry once if it returns no codes.
 - If the site asks for a code from an authenticator app, call get_login_otp and type the code right away, however the page lays out the field (one box, or one box per digit: click the first box and type the digits). If a "don't ask again on this device" box is offered, tick it. If get_login_otp says there's no authenticator, report that.
@@ -146,6 +163,11 @@ async function guardAccountAccess(input: HookInput): Promise<HookJSONOutput> {
 
 	if (!isAccountAgent) {
 		if (
+			!input.agent_id &&
+			input.tool_name === `${LOGINS_TOOL_PREFIX}list_logins`
+		)
+			return {};
+		if (
 			input.tool_name.startsWith(LOGINS_TOOL_PREFIX) ||
 			input.tool_name.startsWith(BROWSER_TOOL_PREFIX)
 		) {
@@ -170,23 +192,39 @@ async function guardAccountAccess(input: HookInput): Promise<HookJSONOutput> {
 	}
 	if (NAVIGATION_TOOLS.has(input.tool_name) && !isLoginUrl(input.tool_input)) {
 		return deny(
-			'Navigation is limited to the domains from list_logins. Call it first.',
+			'Navigation is limited to the domains from get_login. Call it first.',
 		);
 	}
 	return {};
 }
 
-async function listLogins() {
+type Login = { item: string; title: string; domains: string[] };
+
+export function loginPage(logins: Login[], query = '', offset = 0, limit = 25) {
+	const needle = query.trim().toLowerCase();
+	const matches = logins
+		.map(({ item, title, domains }) => ({ item, title, domains }))
+		.filter(({ title, domains }) =>
+			[title, ...domains].some((value) => value.toLowerCase().includes(needle)),
+		)
+		.sort(
+			(a, b) => a.title.localeCompare(b.title) || a.item.localeCompare(b.item),
+		);
+	const end = offset + limit;
+	return {
+		logins: matches.slice(offset, end),
+		total: matches.length,
+		nextOffset: end < matches.length ? end : null,
+	};
+}
+
+async function withLogins(select: (logins: Login[]) => object | undefined) {
 	const result = await requestGateway('/list', {});
 	if (result.isError) return result;
-
-	const { logins } = JSON.parse(result.content[0].text) as {
-		logins: { domains: string[] }[];
-	};
-	for (const { domains } of logins) {
-		for (const domain of domains) loginDomains.add(domain);
-	}
-	return result;
+	const selected = select(JSON.parse(result.content[0].text).logins);
+	return selected
+		? textResult(JSON.stringify(selected), false)
+		: textResult('Login not found', true);
 }
 
 async function requestGateway(path: string, params: Record<string, string>) {
