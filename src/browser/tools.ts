@@ -45,7 +45,12 @@ export async function closePages(debugUrl: string) {
 			throw new Error(`Browser cleanup: HTTP ${response.status}`);
 		return response;
 	};
-	const tabs = (await (await request('/json/list')).json()) as {
+	// A login lookup can finish without ever starting Chromium.
+	const list = await request('/json/list').catch((error) => {
+		if (error.cause?.code !== 'ECONNREFUSED') throw error;
+	});
+	if (!list) return;
+	const tabs = (await list.json()) as {
 		type: string;
 		id: string;
 	}[];

@@ -25,7 +25,7 @@ if [ -n "${DOWNLOAD_DIR:-}" ] && [ ! -e "$PROFILE_DIR/Default/Preferences" ]; th
 	printf '{"download":{"default_directory":"%s","prompt_for_download":false,"directory_upgrade":true}}\n' "$DOWNLOAD_DIR" >"$PROFILE_DIR/Default/Preferences"
 fi
 
-exec chromium \
+set -- chromium \
 	--no-memcheck \
 	--no-sandbox \
 	--disable-dev-shm-usage \
@@ -39,3 +39,28 @@ exec chromium \
 	--remote-allow-origins='*' \
 	--user-data-dir="$PROFILE_DIR" \
 	"$@"
+
+if [ -z "${BROWSER_ACTIVITY_FILE:-}" ]; then
+	exec "$@"
+fi
+
+# The MCP sidecar writes the Unix time of each browser action.
+pid=
+while sleep 1; do
+	if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+		wait "$pid" || true
+		pid=
+	fi
+	[ -s "$BROWSER_ACTIVITY_FILE" ] || continue
+	read -r last < "$BROWSER_ACTIVITY_FILE" || continue
+	if [ "$(( $(date +%s) - last ))" -lt 600 ]; then
+		if [ -z "$pid" ]; then
+			"$@" about:blank &
+			pid=$!
+		fi
+	elif [ -n "$pid" ]; then
+		kill "$pid" 2>/dev/null || true
+		wait "$pid" || true
+		pid=
+	fi
+done

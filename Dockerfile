@@ -40,6 +40,7 @@ RUN apt-get update && \
       ca-certificates \
       chromium \
       fonts-liberation \
+      tini \
       xvfb && \
     rm -rf /var/lib/apt/lists/* && \
     useradd --uid 1000 --create-home --shell /usr/sbin/nologin chromium && \
