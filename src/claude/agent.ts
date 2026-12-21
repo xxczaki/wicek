@@ -11,6 +11,7 @@ import {
 	ACCOUNT_AGENTS,
 	ACCOUNT_HOOKS,
 	createLoginsMcpServers,
+	releaseBrowser,
 } from './logins.ts';
 import { createMailMcpServers, MAIL_AGENTS, MAIL_HOOKS } from './mail.ts';
 import {
@@ -66,6 +67,7 @@ export async function* streamAgent(
 		readerAnswers.push({ type: 'reader_answer', ...answer });
 
 	for (let attempt = 0; attempt < 2; attempt++) {
+		let session = resume;
 		const response = query({
 			prompt: options.inbox
 				? options.inbox.messages(options.prompt)
@@ -101,6 +103,7 @@ export async function* streamAgent(
 
 		try {
 			for await (const message of response) {
+				session = message.session_id;
 				if (options.inbox?.takeDeliveredCount()) yield { type: 'user_message' };
 				if (isIdle(message) && !options.inbox?.hasPending)
 					options.inbox?.close();
@@ -126,6 +129,8 @@ export async function* streamAgent(
 			logger.error({ error }, 'Agent query failed');
 			yield { type: 'error', message };
 			return;
+		} finally {
+			if (session) await releaseBrowser(session);
 		}
 	}
 }
