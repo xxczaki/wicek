@@ -39,7 +39,8 @@ const CHROME_DEVTOOLS_MCP_ARGS = [
 ];
 const DOWNLOADS_DIR = process.env.DOWNLOADS_DIR ?? '/downloads';
 const DOWNLOADS_PATH_PREFIX = '/downloads/';
-const MAX_SESSIONS = 4;
+// Each session keeps a separate DevTools process alive.
+const MAX_SESSIONS = 2;
 const SESSION_IDLE_MS = 15 * 60_000;
 const SESSION_SWEEP_INTERVAL_MS = 60_000;
 
