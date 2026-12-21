@@ -192,7 +192,7 @@ accountBrowser:
       memory: "512Mi"
       cpu: "100m"
     limits:
-      memory: "1Gi"
+      memory: "768Mi"
       cpu: "1000m"
   # -- Timezone of the account browser. Sites compare it with the IP's location, and a mismatch
   # can trigger bot checks such as Cloudflare Turnstile.

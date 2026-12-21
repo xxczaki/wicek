@@ -74,7 +74,7 @@ def fill_placeholders(request: http.Request, auth: dict):
     content_type = request.headers.get("content-type", "")
     values = {}
     for item_id in {match[1].decode().lower() for match in PLACEHOLDER.finditer(body)}:
-        item = cached_op(auth, "item", "get", item_id)
+        item = cached_item(auth, item_id)
         if not is_allowed(item_domains(item), request.pretty_host):
             logger.warning(f"login {item_id} not filled for {request.pretty_host}")
             continue
@@ -102,7 +102,7 @@ def fill_value(auth: dict, placeholder_text: str, page_url: str) -> str:
 
     item_id = match[1].lower()
     purpose = match[2].upper().partition("@")[0]
-    item = cached_op(auth, "item", "get", item_id)
+    item = cached_item(auth, item_id)
     if not is_allowed(item_domains(item), page.hostname):
         logger.warning(f"login {item_id} not filled in page on {page.hostname}")
         raise LoginError(403, "The page is not on the login's domains")
@@ -138,6 +138,10 @@ def login_file(auth: dict, page_url: str) -> dict:
 
 
 def list_logins(auth: dict) -> list[dict]:
+    return cached_lookup(auth, "inventory", None, 600, lambda: load_inventory(auth))
+
+
+def load_inventory(auth: dict) -> list[dict]:
     return [
         {
             "item": item["id"],
@@ -148,7 +152,7 @@ def list_logins(auth: dict) -> list[dict]:
                 "password": placeholder(item["id"], "PASSWORD"),
             },
         }
-        for item in cached_op(auth, "item", "list", "--categories", "Login")
+        for item in run_op(auth, "item", "list", "--categories", "Login")
     ]
 
 
@@ -195,29 +199,33 @@ def login_codes(auth: dict, item_id: str) -> dict:
     return {"codes": []}
 
 
-# One recent lookup per broker process. OTPs and file reads always bypass it.
+# Keep only the sanitized inventory and the most recent form-fill item.
 _cache = {}
 _cache_lock = threading.Lock()
-CACHE_SECONDS = 30
 
 
-def cached_op(auth: dict, *args: str):
-    key = (auth["vault"], auth["tokenFile"], args)
+def cached_item(auth: dict, item_id: str):
+    return cached_lookup(
+        auth, "item", item_id, 30, lambda: run_op(auth, "item", "get", item_id)
+    )
+
+
+def cached_lookup(auth, slot, item_id, ttl, load):
+    key = (auth["vault"], auth["tokenFile"], item_id)
     with _cache_lock:
-        cached = _cache.get(key)
-        if cached and time.monotonic() < cached[0]:
-            return cached[1]
-        value = run_op(auth, *args)
-        _cache.clear()
-        expires = time.monotonic() + CACHE_SECONDS
-        _cache[key] = (expires, value)
+        cached = _cache.get(slot)
+        if cached and cached[0] == key and time.monotonic() < cached[1]:
+            return cached[2]
+        value = load()
+        expires = time.monotonic() + ttl
+        _cache[slot] = (key, expires, value)
 
         def expire():
             with _cache_lock:
-                if _cache.get(key, (None,))[0] == expires:
-                    _cache.clear()
+                if _cache.get(slot, ())[:2] == (key, expires):
+                    del _cache[slot]
 
-        timer = threading.Timer(CACHE_SECONDS, expire)
+        timer = threading.Timer(ttl, expire)
         timer.daemon = True
         timer.start()
         return value

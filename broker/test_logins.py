@@ -239,3 +239,21 @@ def test_cache_is_scoped_to_the_vault(one_password):
     logins.list_logins(AUTH)
     logins.list_logins({**AUTH, "vault": "other"})
     assert len(one_password) == 2
+
+
+def test_inventory_survives_fills_and_expires_independently(one_password, monkeypatch):
+    now = 0
+    monkeypatch.setattr(logins.time, "monotonic", lambda: now)
+    inventory = logins.list_logins(AUTH)
+    logins.cached_item(AUTH, "abc123")
+    now = 31
+    assert logins.list_logins(AUTH) == inventory
+    logins.cached_item(AUTH, "abc123")
+    now = 600
+    logins.list_logins(AUTH)
+    assert one_password == [
+        ("item", "list", "--categories", "Login"),
+        ("item", "get", "abc123"),
+        ("item", "get", "abc123"),
+        ("item", "list", "--categories", "Login"),
+    ]
