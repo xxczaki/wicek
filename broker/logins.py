@@ -49,6 +49,9 @@ def respond(request: http.Request, auth: dict) -> http.Response:
     url = urlsplit(request.url)
     params = {name: values[-1] for name, values in parse_qs(url.query).items()}
     try:
+        if url.path == "/quota":
+            limits = run_op(auth, "service-account", "ratelimit")
+            return mail.json_response(200, {"limits": limits})
         if url.path == "/list":
             return mail.json_response(200, {"logins": list_logins(auth)})
         if url.path == "/code":
@@ -232,8 +235,10 @@ def cached_lookup(auth, slot, item_id, ttl, load):
 
 
 def run_op(auth: dict, *args: str):
+    if args[0] == "item":
+        args = (*args, "--vault", auth["vault"])
     result = subprocess.run(
-        ["op", *args, "--vault", auth["vault"], "--format", "json"],
+        ["op", *args, "--format", "json"],
         env=op_environment(auth),
         capture_output=True,
         text=True,

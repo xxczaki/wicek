@@ -54,6 +54,13 @@ export async function releaseBrowser(session: string) {
 
 const LOGINS_TOOLS = [
 	tool(
+		'get_login_quota',
+		'Check 1Password usage before bulk login work. Account requests are shared daily across service accounts. Token limits are hourly. Reset is in seconds.',
+		{},
+		() => requestGateway('/quota', {}),
+		READ_ONLY,
+	),
+	tool(
 		'list_logins',
 		'Search shared logins by title or domain. Pass the item id to account-browser for signed-in work. Use nextOffset to continue.',
 		{
@@ -191,7 +198,8 @@ async function guardAccountAccess(input: HookInput): Promise<HookJSONOutput> {
 	if (!input.agent_id || input.agent_type !== ACCOUNT_AGENT_NAME) {
 		if (
 			!input.agent_id &&
-			input.tool_name === `${LOGINS_TOOL_PREFIX}list_logins`
+			(input.tool_name === `${LOGINS_TOOL_PREFIX}list_logins` ||
+				input.tool_name === `${LOGINS_TOOL_PREFIX}get_login_quota`)
 		)
 			return {};
 		if (

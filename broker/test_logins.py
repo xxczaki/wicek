@@ -90,6 +90,21 @@ def test_leaves_placeholders_for_other_domains(one_password):
     assert one_password == [("item", "get", "abc123")]
 
 
+def test_quota_checks_the_configured_service_account(monkeypatch):
+    usage = [{"type": "account", "remaining": 0, "reset": 120}]
+
+    def quota(auth, *args):
+        assert auth == AUTH
+        assert args == ("service-account", "ratelimit")
+        return usage
+
+    monkeypatch.setattr(logins, "run_op", quota)
+    request = tflow.tflow().request
+    request.method = "GET"
+    request.url = "http://logins.broker/quota"
+    assert logins.respond(request, AUTH).json() == {"limits": usage}
+
+
 def test_lists_logins_without_values():
     [login] = logins.list_logins(AUTH)
 
