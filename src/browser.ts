@@ -14,7 +14,7 @@ import {
 	ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import { findDownload, listDownloads } from './browser/downloads.ts';
-import { allowedTools, sanitizeCall } from './browser/tools.ts';
+import { allowedTools, closePages, sanitizeCall } from './browser/tools.ts';
 import logger from './utils/logger.ts';
 
 const BROWSER_MCP_PORT = Number(process.env.BROWSER_MCP_PORT ?? 8931);
@@ -70,6 +70,10 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
 			decodeURIComponent(path.slice(DOWNLOADS_PATH_PREFIX.length)),
 			response,
 		);
+	}
+	if (request.method === 'POST' && path === '/cleanup') {
+		await closePages(BROWSER_DEBUG_URL);
+		return respond(response, 200, 'ok');
 	}
 	if (path !== '/mcp') return respond(response, 404, 'Not found');
 

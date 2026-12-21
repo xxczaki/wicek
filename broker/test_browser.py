@@ -12,6 +12,7 @@ EXTENSION_ORIGIN = browser.EXTENSION_ORIGIN
 
 @pytest.fixture(autouse=True)
 def one_password(monkeypatch):
+    monkeypatch.setattr(logins, "_cache", {})
     monkeypatch.setattr(logins, "run_op", lambda auth, *args: ITEM)
 
 

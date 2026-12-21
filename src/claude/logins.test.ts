@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import type { HookInput } from '@anthropic-ai/claude-agent-sdk';
-import { ACCOUNT_AGENT_NAME, ACCOUNT_HOOKS, loginPage } from './logins.ts';
+import {
+	ACCOUNT_AGENT_NAME,
+	ACCOUNT_HOOKS,
+	loginPage,
+	releaseBrowser,
+} from './logins.ts';
 
 const [guardAccountAccess] = ACCOUNT_HOOKS.PreToolUse?.[0].hooks ?? [];
 const signal = new AbortController().signal;
@@ -127,4 +132,28 @@ test('searches and pages login metadata without exposing placeholders', () => {
 		nextOffset: null,
 	});
 	assert.deepEqual(loginPage(logins, 'missing').logins, []);
+});
+
+afterEach(() => releaseBrowser('session-1'));
+
+test('only the current account agent can use or release the browser', async () => {
+	const other = { ...ACCOUNT_AGENT, agent_id: 'agent-2' };
+	const [stop] = ACCOUNT_HOOKS.SubagentStop?.[0].hooks ?? [];
+	const finish = (agent_id: string) =>
+		stop(
+			{
+				hook_event_name: 'SubagentStop',
+				agent_id,
+				session_id: 'session-1',
+			} as HookInput,
+			undefined,
+			{ signal },
+		);
+	assert.equal(await decide(FILL, {}, ACCOUNT_AGENT), undefined);
+	await finish(other.agent_id);
+	await releaseBrowser('unrelated');
+	assert.equal(await decide(FILL, {}, other), 'deny');
+	assert.equal(await decide('mcp__logins__get_login', {}, other), 'deny');
+	await finish(ACCOUNT_AGENT.agent_id);
+	assert.equal(await decide(FILL, {}, other), undefined);
 });

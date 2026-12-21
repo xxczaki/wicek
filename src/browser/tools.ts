@@ -35,3 +35,24 @@ export function sanitizeCall(
 	const { [LOCAL_PATH_ARGUMENT]: _path, ...args } = params.arguments ?? {};
 	return { ...params, arguments: args };
 }
+
+// Leave Chromium one blank tab so closing the last site doesn't exit the browser.
+export async function closePages(debugUrl: string) {
+	const signal = AbortSignal.timeout(4000);
+	const request = async (path: string, method = 'GET') => {
+		const response = await fetch(new URL(path, debugUrl), { method, signal });
+		if (!response.ok)
+			throw new Error(`Browser cleanup: HTTP ${response.status}`);
+		return response;
+	};
+	const tabs = (await (await request('/json/list')).json()) as {
+		type: string;
+		id: string;
+	}[];
+	await request('/json/new?about:blank', 'PUT');
+	await Promise.all(
+		tabs
+			.filter((tab) => tab.type === 'page')
+			.map((tab) => request(`/json/close/${tab.id}`)),
+	);
+}

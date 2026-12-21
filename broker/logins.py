@@ -5,6 +5,8 @@ import os
 import re
 import subprocess
 import tempfile
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 from email.utils import parseaddr
 from pathlib import Path
@@ -72,7 +74,7 @@ def fill_placeholders(request: http.Request, auth: dict):
     content_type = request.headers.get("content-type", "")
     values = {}
     for item_id in {match[1].decode().lower() for match in PLACEHOLDER.finditer(body)}:
-        item = run_op(auth, "item", "get", item_id)
+        item = cached_op(auth, "item", "get", item_id)
         if not is_allowed(item_domains(item), request.pretty_host):
             logger.warning(f"login {item_id} not filled for {request.pretty_host}")
             continue
@@ -100,7 +102,7 @@ def fill_value(auth: dict, placeholder_text: str, page_url: str) -> str:
 
     item_id = match[1].lower()
     purpose = match[2].upper().partition("@")[0]
-    item = run_op(auth, "item", "get", item_id)
+    item = cached_op(auth, "item", "get", item_id)
     if not is_allowed(item_domains(item), page.hostname):
         logger.warning(f"login {item_id} not filled in page on {page.hostname}")
         raise LoginError(403, "The page is not on the login's domains")
@@ -146,7 +148,7 @@ def list_logins(auth: dict) -> list[dict]:
                 "password": placeholder(item["id"], "PASSWORD"),
             },
         }
-        for item in run_op(auth, "item", "list", "--categories", "Login")
+        for item in cached_op(auth, "item", "list", "--categories", "Login")
     ]
 
 
@@ -191,6 +193,34 @@ def login_codes(auth: dict, item_id: str) -> dict:
                 "received": message["date"],
             }
     return {"codes": []}
+
+
+# One recent lookup per broker process. OTPs and file reads always bypass it.
+_cache = {}
+_cache_lock = threading.Lock()
+CACHE_SECONDS = 30
+
+
+def cached_op(auth: dict, *args: str):
+    key = (auth["vault"], auth["tokenFile"], args)
+    with _cache_lock:
+        cached = _cache.get(key)
+        if cached and time.monotonic() < cached[0]:
+            return cached[1]
+        value = run_op(auth, *args)
+        _cache.clear()
+        expires = time.monotonic() + CACHE_SECONDS
+        _cache[key] = (expires, value)
+
+        def expire():
+            with _cache_lock:
+                if _cache.get(key, (None,))[0] == expires:
+                    _cache.clear()
+
+        timer = threading.Timer(CACHE_SECONDS, expire)
+        timer.daemon = True
+        timer.start()
+        return value
 
 
 def run_op(auth: dict, *args: str):

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
-import { allowedTools, sanitizeCall } from './tools.ts';
+import { allowedTools, closePages, sanitizeCall } from './tools.ts';
 
 describe('browser tools', () => {
 	it('lists only allowed tools', () => {
@@ -33,4 +33,23 @@ describe('browser tools', () => {
 			{ name: 'take_screenshot', arguments: { fullPage: true } },
 		);
 	});
+});
+
+it('opens a blank tab before closing sites and leaves extension workers alone', async (t) => {
+	const calls: string[] = [];
+	t.mock.method(globalThis, 'fetch', async (url: URL, init: RequestInit) => {
+		calls.push(`${init.method} ${url.pathname}${url.search}`);
+		return Response.json([
+			{ type: 'page', id: 'a' },
+			{ type: 'service_worker', id: 'b' },
+			{ type: 'page', id: 'c' },
+		]);
+	});
+	await closePages('http://localhost:9222');
+	assert.deepEqual(calls, [
+		'GET /json/list',
+		'PUT /json/new?about:blank',
+		'GET /json/close/a',
+		'GET /json/close/c',
+	]);
 });

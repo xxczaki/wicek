@@ -32,6 +32,7 @@ AUTH = {
 
 @pytest.fixture(autouse=True)
 def one_password(monkeypatch):
+    monkeypatch.setattr(logins, "_cache", {})
     calls = []
 
     def run_op(auth, *args):
@@ -217,3 +218,24 @@ def test_never_attaches_files_by_domain_alone(monkeypatch):
     )
     with pytest.raises(logins.LoginError):
         logins.login_file(AUTH, "https://www.elster.de/eportal/login/softpse")
+
+
+def test_cache_reuses_fills_but_not_otp_or_expired_items(one_password, monkeypatch):
+    url = "https://check24.de"
+    logins.fill_value(AUTH, "WICEK_LOGIN_abc123_USERNAME@wicek.invalid", url)
+    logins.fill_value(AUTH, "WICEK_LOGIN_abc123_PASSWORD", url)
+    with pytest.raises(logins.LoginError):
+        logins.fill_value(AUTH, "WICEK_LOGIN_abc123_PASSWORD", "https://evil.example")
+    assert len(one_password) == 1
+    logins.login_otp(AUTH, "abc123")
+    assert len(one_password) == 2
+    monkeypatch.setattr(logins.time, "monotonic", lambda: float("inf"))
+    logins.fill_value(AUTH, "WICEK_LOGIN_abc123_PASSWORD", url)
+    assert len(one_password) == 3
+
+
+def test_cache_is_scoped_to_the_vault(one_password):
+    logins.list_logins(AUTH)
+    logins.list_logins(AUTH)
+    logins.list_logins({**AUTH, "vault": "other"})
+    assert len(one_password) == 2

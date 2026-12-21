@@ -382,7 +382,7 @@ test('posts reader answers as a private embed and ends the turn cleanly', async 
 	);
 });
 
-test('repeated tool lines collapse into a count', async () => {
+test('interleaved tools share one counter and show the latest action', async () => {
 	const { channel, sent } = createMockChannel();
 	const tool = (name: string): AgentEvent => ({
 		type: 'tool_start',
@@ -404,12 +404,7 @@ test('repeated tool lines collapse into a count', async () => {
 	assert.equal(sent.send.length, 1);
 	assert.equal(
 		sent.edits.at(-1),
-		[
-			'-# Used mail · search_messages ×3',
-			'-# Used mail · read_message ×2',
-			'-# Used mail · search_messages',
-			'',
-		].join('\n'),
+		'-# 6 tool calls · Used mail · search_messages\n',
 	);
 });
 
