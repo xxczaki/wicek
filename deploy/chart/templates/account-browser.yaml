@@ -95,8 +95,10 @@ spec:
           command:
             - sh
             - -c
-            - exec /usr/local/bin/chromium-run --proxy-server=127.0.0.1:{{ .Values.broker.browserPort }} --ignore-certificate-errors-spki-list="$(cat /run/broker-ca/spki)" --disable-extensions-except=/opt/wicek-extension --load-extension=/opt/wicek-extension
+            - exec /usr/bin/tini -- /usr/local/bin/chromium-run --proxy-server=127.0.0.1:{{ .Values.broker.browserPort }} --ignore-certificate-errors-spki-list="$(cat /run/broker-ca/spki)" --disable-extensions-except=/opt/wicek-extension --load-extension=/opt/wicek-extension
           env:
+            - name: BROWSER_ACTIVITY_FILE
+              value: /run/browser/activity
             - name: DOWNLOAD_DIR
               value: /downloads
             {{- with .Values.accountBrowser.timezone }}
@@ -108,6 +110,9 @@ spec:
           volumeMounts:
             - name: broker-ca
               mountPath: /run/broker-ca
+              readOnly: true
+            - name: browser-activity
+              mountPath: /run/browser
               readOnly: true
             - name: downloads
               mountPath: /downloads
@@ -124,6 +129,8 @@ spec:
               value: {{ .Values.accountBrowser.mcpPort | quote }}
             - name: HOME
               value: /tmp
+            - name: BROWSER_ACTIVITY_FILE
+              value: /run/browser/activity
             - name: DOWNLOADS_DIR
               value: /downloads
           ports:
@@ -138,6 +145,8 @@ spec:
             {{- toYaml $securityContext | nindent 12 }}
             readOnlyRootFilesystem: true
           volumeMounts:
+            - name: browser-activity
+              mountPath: /run/browser
             - name: mcp-tmp
               mountPath: /tmp
             - name: downloads
@@ -156,6 +165,9 @@ spec:
             medium: Memory
         - name: broker-ca
           emptyDir: {}
+        - name: browser-activity
+          emptyDir:
+            medium: Memory
         - name: mcp-tmp
           emptyDir: {}
         - name: downloads

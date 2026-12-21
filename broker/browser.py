@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import os
 import subprocess
 
@@ -7,6 +8,8 @@ from mitmproxy import http
 
 import logins
 import mail
+
+logger = logging.getLogger(__name__)
 
 CONFIG_PATH = os.environ.get("BROKER_CONFIG", "/etc/broker/config.json")
 FILL_HOST = "logins.broker"
@@ -24,6 +27,16 @@ class BrowserLogins:
             flow.response = await asyncio.to_thread(fill, flow.request, self.auth)
             return
         await asyncio.to_thread(logins.fill_placeholders, flow.request, self.auth)
+
+    def response(self, flow: http.HTTPFlow):
+        if flow.response and flow.response.status_code >= 400:
+            logger.info(
+                "browser %s HTTP %d", flow.request.host, flow.response.status_code
+            )
+
+    def error(self, flow: http.HTTPFlow):
+        # Raw transport errors can include the full URL.
+        logger.warning("browser %s transport error", flow.request.host)
 
 
 def fill(request: http.Request, auth: dict) -> http.Response:

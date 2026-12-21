@@ -53,3 +53,11 @@ it('opens a blank tab before closing sites and leaves extension workers alone', 
 		'GET /json/close/c',
 	]);
 });
+
+it('cleanup leaves a sleeping browser alone', async (t) => {
+	const fetch = t.mock.method(globalThis, 'fetch', async () => {
+		throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } });
+	});
+	await closePages('http://127.0.0.1:9222');
+	assert.equal(fetch.mock.callCount(), 1);
+});

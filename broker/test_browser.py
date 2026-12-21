@@ -108,3 +108,20 @@ def test_refuses_login_files_to_anyone_but_the_extension():
     )
     request.path = "/file"
     assert answer(request)[0] == 403
+
+
+def test_browser_failures_log_only_host_and_status(caplog):
+    proxy = browser.BrowserLogins(AUTH)
+    flow = tflow.tflow(resp=True)
+    flow.request.url = "https://shop.example/private?token=secret"
+    caplog.set_level("INFO", logger=browser.__name__)
+    flow.response.status_code = 200
+    proxy.response(flow)
+    flow.response.status_code = 403
+    proxy.response(flow)
+    flow.error = tflow.terr("failed: https://shop.example/private?token=secret")
+    proxy.error(flow)
+    assert caplog.messages == [
+        "browser shop.example HTTP 403",
+        "browser shop.example transport error",
+    ]

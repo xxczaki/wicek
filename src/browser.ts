@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import {
 	createServer,
 	type IncomingMessage,
 	type ServerResponse,
 } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
@@ -18,6 +20,7 @@ import { allowedTools, closePages, sanitizeCall } from './browser/tools.ts';
 import logger from './utils/logger.ts';
 
 const BROWSER_MCP_PORT = Number(process.env.BROWSER_MCP_PORT ?? 8931);
+const ACTIVITY_FILE = process.env.BROWSER_ACTIVITY_FILE;
 const BROWSER_DEBUG_URL =
 	process.env.BROWSER_DEBUG_URL ?? 'http://127.0.0.1:9222';
 const CHROME_DEVTOOLS_MCP_PATH =
@@ -95,6 +98,20 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
 	if (!transport.sessionId) await transport.close();
 }
 
+async function wakeBrowser() {
+	if (!ACTIVITY_FILE) return;
+	await writeFile(ACTIVITY_FILE, `${Math.floor(Date.now() / 1000)}\n`);
+	const signal = AbortSignal.timeout(15_000);
+	const url = new URL('/json/version', BROWSER_DEBUG_URL);
+	while (!signal.aborted) {
+		const response = await fetch(url, { signal }).catch(() => undefined);
+		await response?.body?.cancel();
+		if (response?.ok) return;
+		await delay(250);
+	}
+	throw new Error('Account browser did not start within 15 seconds');
+}
+
 async function openSession(): Promise<StreamableHTTPServerTransport> {
 	const devtools = new Client({ name: 'wicek-browser', version: '1.0.0' });
 	await devtools.connect(
@@ -123,6 +140,7 @@ async function openSession(): Promise<StreamableHTTPServerTransport> {
 				isError: true,
 			};
 		}
+		await wakeBrowser();
 		return devtools.callTool(params);
 	});
 
