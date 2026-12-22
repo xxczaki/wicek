@@ -29,7 +29,7 @@ RUN python3 -m zipfile -e /tmp/op.zip /tmp/op && \
     install -m 755 /tmp/op/op /usr/local/bin/op && \
     rm -rf /tmp/op /tmp/op.zip
 WORKDIR /app
-COPY broker/credentials.py broker/mail.py broker/logins.py broker/browser.py broker/spki.py broker/entrypoint.sh ./
+COPY broker/credentials.py broker/mail.py broker/model.py broker/logins.py broker/browser.py broker/spki.py broker/entrypoint.sh ./
 ENV PYTHONUNBUFFERED=1
 USER 1000
 ENTRYPOINT ["/app/entrypoint.sh"]

@@ -147,6 +147,22 @@ def test_leaves_unlisted_hosts_untouched(secret):
     assert flow.request.headers["authorization"] == "Bearer mine"
 
 
+def test_ignores_a_spoofed_host_header(secret):
+    broker = CredentialBroker(
+        [
+            Rule(
+                host="api.github.com",
+                auth={"type": "bearer", "tokenFile": secret("github", "ghp_real")},
+            )
+        ]
+    )
+    flow = make_flow("http://attacker.example/", headers={"host": "api.github.com"})
+
+    run(broker, "request", flow)
+
+    assert "authorization" not in flow.request.headers
+
+
 def test_injects_basic_auth_for_wildcard_hosts(secret):
     broker = CredentialBroker(
         [

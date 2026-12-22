@@ -3,7 +3,7 @@
 {{- $brokerName := printf "%s-broker" $name }}
 {{- $brokerHost := printf "%s.%s.svc.cluster.local" $brokerName $.Release.Namespace }}
 {{- $proxy := printf "http://%s:%v" $brokerHost $.Values.readersDefaults.brokerPort }}
-{{- $claudeHost := dict "host" "api.anthropic.com" "auth" (dict "type" "bearer" "tokenFile" "/run/broker/claude/token") }}
+{{- $claudeHost := dict "host" "api.anthropic.com" "auth" (dict "type" "claude" "tokenFile" "/run/broker/claude/token") }}
 {{- $hosts := prepend $reader.hosts $claudeHost }}
 {{- $brokerConfig := dict "blockUnlisted" true "hosts" $hosts | toJson }}
 ---
