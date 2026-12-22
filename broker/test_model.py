@@ -37,7 +37,11 @@ def image(source: dict) -> dict:
 
 
 def test_forwards_plain_model_calls(call):
-    body = {"tools": [BASH, {**BASH, "type": "custom"}], "messages": [MESSAGE]}
+    body = {
+        "tools": [BASH, {**BASH, "type": "custom"}],
+        "messages": [MESSAGE],
+        "context_management": {"edits": [{"type": "clear_thinking_20251015"}]},
+    }
     for allowed in (body, image({"type": "base64", "data": "aGk="})):
         flow = call(allowed, headers={"x-api-key": "sk-other-org"})
         assert flow.response is None
@@ -87,6 +91,7 @@ def test_forwards_plain_model_calls(call):
         b'{"a":' * 100_000,
         b"\xff\xfe{\x00}\x00",
         b"",
+        b"[]",
     ],
 )
 def test_refuses_calls_that_can_reach_other_hosts(call, body):

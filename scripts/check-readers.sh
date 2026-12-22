@@ -1,5 +1,5 @@
 #!/bin/sh
-# Checks that every reader is still isolated. Run it after changing Kata, Cilium, or the broker:
+# Checks that every reader still answers and is still isolated. Run it after changing Kata, Cilium, or the broker:
 #   scripts/check-readers.sh [kubectl options, e.g. --context homelab]
 set -u
 
@@ -21,10 +21,12 @@ for reader in $readers; do
 		code --noproxy '*' https://1.1.1.1
 		curl -sk -m 5 -o /dev/null -w '%{http_connect}\n' https://example.com
 		code -H 'content-type: application/json' -d '{"mcp_servers":[]}' https://api.anthropic.com/v1/messages
+		curl -s -m 60 --noproxy '*' -H 'content-type: application/json' -d '{"question":"Connection test. Reply with exactly: pong"}' http://127.0.0.1:8080/ask; echo
 	SCRIPT
 	)
 	line() { echo "$results" | sed -n "$1p"; }
 	kernel=$(line 1)
+	check "answers a question" "$(line 5)" '{"answer":"pong"}'
 	check "has its own kernel" "$([ -n "$kernel" ] && [ "$kernel" != "$host_kernel" ] && echo yes)" yes
 	check "has no direct internet access" "$(line 2)" 000
 	check "can't reach unlisted hosts through the broker" "$(line 3)" 403
