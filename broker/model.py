@@ -23,6 +23,11 @@ def refusal(request: http.Request) -> str | None:
     except (ValueError, RecursionError):
         return "The body is not unambiguous JSON"
 
+    if not isinstance(body, dict):
+        return "The body is not an object"
+    # Its edits have dated types too, but they only trim the conversation
+    body.pop("context_management", None)
+
     # Tools can also be declared inside messages, so look at every object
     pending = [body]
     while pending:
