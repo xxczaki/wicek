@@ -19,6 +19,7 @@ from OpenSSL import SSL
 
 import logins
 import mail
+import model
 
 CONFIG_PATH = os.environ.get("BROKER_CONFIG", "/etc/broker/config.json")
 LOGIN_TIMEOUT_SECONDS = 15
@@ -121,14 +122,14 @@ class CredentialBroker:
             data.ssl_conn.set_verify(SSL.VERIFY_NONE, None)
 
     def http_connect(self, flow: http.HTTPFlow):
-        if self.block_unlisted and not self.rule_for(flow.request.pretty_host):
-            flow.response = not_allowed(flow.request.pretty_host)
+        if self.block_unlisted and not self.rule_for(flow.request.host):
+            flow.response = not_allowed(flow.request.host)
 
     async def request(self, flow: http.HTTPFlow):
-        rule = self.rule_for(flow.request.pretty_host)
+        rule = self.rule_for(flow.request.host)
         if not rule:
             if self.block_unlisted and not flow.response:
-                flow.response = not_allowed(flow.request.pretty_host)
+                flow.response = not_allowed(flow.request.host)
             return
 
         if rule.methods and flow.request.method not in rule.methods:
@@ -165,12 +166,19 @@ class CredentialBroker:
             )
             return
 
+        if rule.auth["type"] == "claude":
+            reason = model.refusal(flow.request)
+            if reason:
+                ctx.log.warn(f"broker refused a model call: {reason}")
+                flow.response = mail.json_response(403, {"error": reason})
+                return
+
         for name in STRIPPED_REQUEST_HEADERS:
             flow.request.headers.pop(name, None)
         flow.request.headers.update(await self.auth_headers(rule, flow))
 
     def responseheaders(self, flow: http.HTTPFlow):
-        rule = self.rule_for(flow.request.pretty_host)
+        rule = self.rule_for(flow.request.host)
         if not rule or not flow.response:
             return
 
@@ -181,7 +189,7 @@ class CredentialBroker:
             self.finish_response(rule, flow.response)
 
     async def response(self, flow: http.HTTPFlow):
-        rule = self.rule_for(flow.request.pretty_host)
+        rule = self.rule_for(flow.request.host)
         if not rule or not flow.response:
             return
 
@@ -193,7 +201,7 @@ class CredentialBroker:
 
         path = flow.request.path.split("?")[0]
         status = flow.response.status_code
-        host = flow.request.pretty_host
+        host = flow.request.host
         ctx.log.info(f"broker {host} {flow.request.method} {path} {status}")
 
     def finish_response(self, rule: Rule, response: http.Response):
@@ -204,7 +212,7 @@ class CredentialBroker:
             response.headers.pop(name, None)
 
     def websocket_message(self, flow: http.HTTPFlow):
-        rule = self.rule_for(flow.request.pretty_host)
+        rule = self.rule_for(flow.request.host)
         if not rule or rule.auth["type"] != "home-assistant" or not flow.websocket:
             return
 
@@ -221,7 +229,7 @@ class CredentialBroker:
 
     async def auth_headers(self, rule: Rule, flow: http.HTTPFlow) -> dict[str, str]:
         auth = rule.auth
-        if auth["type"] in ("bearer", "home-assistant"):
+        if auth["type"] in ("bearer", "claude", "home-assistant"):
             return {"authorization": f"Bearer {read_secret(auth['tokenFile'])}"}
         if auth["type"] == "basic":
             username = auth.get("username") or read_secret(auth["usernameFile"])

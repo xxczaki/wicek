@@ -23,7 +23,7 @@ class BrowserLogins:
         self.auth = auth
 
     async def request(self, flow: http.HTTPFlow):
-        if flow.request.pretty_host == FILL_HOST:
+        if flow.request.host == FILL_HOST:
             flow.response = await asyncio.to_thread(fill, flow.request, self.auth)
             return
         await asyncio.to_thread(logins.fill_placeholders, flow.request, self.auth)

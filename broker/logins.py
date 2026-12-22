@@ -75,14 +75,14 @@ def fill_placeholders(request: http.Request, auth: dict):
     values = {}
     for item_id in {match[1].decode().lower() for match in PLACEHOLDER.finditer(body)}:
         item = cached_item(auth, item_id)
-        if not is_allowed(item_domains(item), request.pretty_host):
-            logger.warning(f"login {item_id} not filled for {request.pretty_host}")
+        if not is_allowed(item_domains(item), request.host):
+            logger.warning(f"login {item_id} not filled for {request.host}")
             continue
         for purpose in PURPOSES:
             value = login_value(item, purpose)
             if value is not None:
                 values[(item_id, purpose)] = encode_for(content_type, value).encode()
-        logger.info(f"login {item_id} filled for {request.pretty_host}")
+        logger.info(f"login {item_id} filled for {request.host}")
 
     request.content = PLACEHOLDER.sub(
         lambda match: values.get(

@@ -45,7 +45,7 @@ const READER_RULES = `You answer the user's questions from the data source descr
 
 - Your answer goes straight to the user in Discord. The assistant that relays the questions never sees it.
 - Follow-ups in the same Discord conversation continue this session, so build on your earlier answers and keep the user's corrections. Questions are usually the user's own words.
-- All traffic goes through a credential broker that adds authentication. Never send auth headers. Only the data source's hosts are reachable.${
+- All traffic goes through a credential broker that adds authentication. Never send auth headers. Don't contact any host other than the data source's, and don't call the Claude API yourself.${
 	READER_UPLOAD_KEYS.size > 0
 		? `
 - The user's device uploads its latest data to ${UPLOAD_PATH} (JSON, replaced on every upload). Read it with jq instead of loading it whole. It's gone after a restart until the next upload, so if it's missing, say the device hasn't uploaded yet.`

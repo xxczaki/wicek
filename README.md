@@ -55,6 +55,7 @@ Service credentials live in a sidecar (`ghcr.io/xxczaki/wicek-broker`, source in
 Only hosts listed in the config are intercepted. Everything else is tunneled through untouched, and the hosts in `NO_PROXY` (Claude API, Discord) bypass it. For a listed host, the broker drops client `Authorization`/`Cookie`/CSRF headers, adds its own, removes `Set-Cookie` and CSRF headers from the response, and logs one line per request without bodies or query strings. Auth types:
 
 - `bearer` – `Authorization: Bearer <tokenFile>`
+- `claude` – `bearer` for the Claude API that forwards only plain `POST /v1/messages` calls. It refuses MCP servers, Anthropic's own tools (web fetch, web search), and images or documents by URL, because Anthropic's servers would contact other hosts for them, out of reach of the network policy. Readers use it
 - `basic` – `Authorization: Basic` from `username` or `usernameFile`, plus `passwordFile`
 - `home-assistant` – `bearer`, plus the `access_token` in the WebSocket `auth` message
 - `enable-banking` – `Authorization: Bearer` with a short-lived RS256 JWT signed with `privateKeyFile`, its `kid` read from `applicationIdFile`
@@ -96,6 +97,8 @@ Certificate logins such as ELSTER's Zertifikatsdatei read a key file in the page
 A reader answers questions about one untrusted data source (e.g. bank transactions) from a separate pod: `node dist/reader.js` running an Agent SDK query with only Bash, in a Kata VM. Its credential broker runs as its own pod outside the VM with `"blockUnlisted": true`, so the reader can reach only that broker, and the broker only the hosts in its config – everything else gets a 403. The main agent calls a reader with the `ask_reader` tool (`src/claude/readers.ts`, configured by the `READERS` env var), and the bot posts the answer straight to Discord, so the main agent never sees text a third party could have written. The answer is an embed labeled as private, and a `PostToolUse` hook ends the main agent's turn right after it, so it can't add its own take.
 
 Readers whose API needs a browser login get a redirect URL, `READER_CALLBACK_URL` (`<webhooks host>/hooks/callback/<reader>`). The reader saves a random `state` to `<state dir>/pending-callback` before handing out the login link. When the browser comes back, the webhook server shows a static page and forwards the query to the reader's `POST /callback`, which compares `state` in code (constant time, single use) before the model sees anything. The answer goes to the conversation that last asked that reader (in memory, else the owner's DMs). Without a matching state the public route does nothing.
+
+After changing Kata, Cilium, or the broker, run `scripts/check-readers.sh` (it takes `kubectl` options such as `--context`) to check that every reader is still isolated.
 
 The reader fetches the broker's CA from `http://mitm.it/cert/pem` through the broker before each question, since the broker generates a new one when it restarts. Its system prompt is the shared rules in `src/reader.ts`, the reader's own prompt mounted at `READER_PROMPT_PATH`, and `<state dir>/notes.md` – facts the user stated, never API data. It keeps state in `READER_STATE_DIR`.
 
