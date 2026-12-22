@@ -6,6 +6,7 @@ import { agentEnv, REDACTION_HOOKS, redactSecrets } from './secrets.ts';
 process.env.GITHUB_WEBHOOK_SECRET = 'whsec_supersecretvalue';
 process.env.GRAFANA_WEBHOOK_TOKEN = 'pa"ss\\word123';
 process.env.DISCORD_TOKEN = 'discord-token-value';
+process.env.CLAUDE_CODE_OAUTH_TOKEN = 'injected-by-broker';
 
 const [redactToolOutput] = REDACTION_HOOKS.PostToolUse?.[0].hooks ?? [];
 const signal = new AbortController().signal;
@@ -28,6 +29,11 @@ test('redacts secret values from plain text', () => {
 		redactSecrets('key=whsec_supersecretvalue done'),
 		'key=[redacted] done',
 	);
+});
+
+test('keeps the broker placeholder readable', () => {
+	const text = 'GH_TOKEN=injected-by-broker';
+	assert.equal(redactSecrets(text), text);
 });
 
 test('rewrites tool output that contains a secret, including JSON-escaped ones', async () => {

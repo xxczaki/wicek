@@ -21,7 +21,7 @@ spec:
         checksum/known-hosts: {{ .Values.ssh.knownHosts | sha256sum }}
         {{- end }}
         {{- if .Values.broker.enabled }}
-        checksum/broker-config: {{ .Values.broker.hosts | toJson | sha256sum }}
+        checksum/broker-config: {{ include (print $.Template.BasePath "/configmap-broker.yaml") . | sha256sum }}
         {{- end }}
       {{- end }}
     spec:
@@ -87,6 +87,9 @@ spec:
               mountPath: /run/broker-state
             - name: broker-ca
               mountPath: /run/broker-ca
+            - name: broker-claude
+              mountPath: /run/broker/claude
+              readOnly: true
             {{- range .Values.broker.secrets }}
             - name: broker-secret-{{ .name }}
               mountPath: /run/broker/{{ .name }}
@@ -132,10 +135,14 @@ spec:
                   name: {{ .Values.secrets.discordToken.name }}
                   key: {{ .Values.secrets.discordToken.key }}
             - name: CLAUDE_CODE_OAUTH_TOKEN
+              {{- if .Values.broker.enabled }}
+              value: injected-by-broker
+              {{- else }}
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.secrets.oauthToken.name }}
                   key: {{ .Values.secrets.oauthToken.key }}
+              {{- end }}
             - name: CLIENT_ID
               value: "{{ .Values.env.clientId }}"
             - name: ALLOWED_USER_IDS
@@ -307,6 +314,13 @@ spec:
             medium: Memory
         - name: broker-ca
           emptyDir: {}
+        - name: broker-claude
+          secret:
+            secretName: {{ .Values.secrets.oauthToken.name }}
+            defaultMode: 0440
+            items:
+              - key: {{ .Values.secrets.oauthToken.key }}
+                path: token
         {{- range .Values.broker.secrets }}
         - name: broker-secret-{{ .name }}
           secret:

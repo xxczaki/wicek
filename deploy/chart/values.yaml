@@ -83,7 +83,6 @@ broker:
   # -- Hosts that bypass the broker (NO_PROXY), in addition to localhost
   # @section -- Broker
   noProxy:
-    - .anthropic.com
     - .claude.ai
     - .claude.com
     - .discord.com

@@ -1,4 +1,5 @@
 {{- if .Values.broker.enabled }}
+{{- $claudeHost := dict "host" "api.anthropic.com" "auth" (dict "type" "bearer" "tokenFile" "/run/broker/claude/token") }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -6,5 +7,5 @@ metadata:
   labels:
     {{- include "wicek.labels" . | nindent 4 }}
 data:
-  config.json: {{ dict "hosts" .Values.broker.hosts | toJson | quote }}
+  config.json: {{ dict "hosts" (prepend .Values.broker.hosts $claudeHost) | toJson | quote }}
 {{- end }}
