@@ -14,6 +14,7 @@ const HIDDEN_FROM_AGENT = [
 const SECRET_ENV_NAMES = [...HIDDEN_FROM_AGENT, 'CLAUDE_CODE_OAUTH_TOKEN'];
 
 const MIN_SECRET_LENGTH = 8;
+const BROKER_PLACEHOLDER = 'injected-by-broker';
 const REDACTED = '[redacted]';
 
 export function agentEnv(): Record<string, string | undefined> {
@@ -60,6 +61,10 @@ async function redactToolOutput(input: HookInput): Promise<HookJSONOutput> {
 function secretValues(): string[] {
 	return SECRET_ENV_NAMES.flatMap((name) => {
 		const value = process.env[name];
-		return value && value.length >= MIN_SECRET_LENGTH ? [value] : [];
+		return value &&
+			value.length >= MIN_SECRET_LENGTH &&
+			value !== BROKER_PLACEHOLDER
+			? [value]
+			: [];
 	});
 }
