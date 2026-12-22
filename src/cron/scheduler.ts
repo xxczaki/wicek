@@ -18,7 +18,7 @@ export interface CronJobDef extends JobDef {
 	timezone?: string;
 }
 
-const JOB_TIMEOUT_MS = 3 * 60 * 60_000;
+export const JOB_TIMEOUT_MS = 3 * 60 * 60_000; // 3 hours
 const JOB_TIMEOUT_REASON =
 	'It was still running after 3 hours, so I stopped it.';
 

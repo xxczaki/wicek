@@ -7,7 +7,12 @@ import type { Client, User } from 'discord.js';
 import type { StreamAgentOptions } from '../claude/agent.ts';
 import type { AgentEvent } from '../claude/events.ts';
 import { getSession } from '../claude/sessions.ts';
-import { type CronJobDef, executeJob, stopRunningJobs } from './scheduler.ts';
+import {
+	type CronJobDef,
+	executeJob,
+	JOB_TIMEOUT_MS,
+	stopRunningJobs,
+} from './scheduler.ts';
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'wicek-cron-'));
 
@@ -111,7 +116,7 @@ test('stops a job that runs too long and tells the user', async () => {
 	const run = executeJob(job, client, hangingAgent);
 	await new Promise(setImmediate);
 
-	mock.timers.tick(3 * 60 * 60_000);
+	mock.timers.tick(JOB_TIMEOUT_MS);
 	mock.timers.reset();
 	await run;
 
