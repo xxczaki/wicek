@@ -30,6 +30,7 @@ const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const PENDING_CALLBACK_PATH = `${READER_STATE_DIR}/pending-callback`;
 const NOTES_PATH = `${READER_STATE_DIR}/notes.md`;
 const READER_MAX_TURNS = 30;
+const READER_RUN_TIMEOUT_MS = 5 * 60_000;
 const MAX_QUESTION_BYTES = 16_384;
 const MAX_NOTES_BYTES = 4096;
 const READER_SESSION_IDLE_MS = 12 * 60 * 60_000;
@@ -216,9 +217,13 @@ async function runReader(
 	const readerPrompt = await readFile(READER_PROMPT_PATH, 'utf8');
 	const notes = await readNotes();
 
+	const abortController = new AbortController();
+	setTimeout(() => abortController.abort(), READER_RUN_TIMEOUT_MS).unref();
+
 	for await (const message of query({
 		prompt: question,
 		options: {
+			abortController,
 			resume,
 			model: READER_MODEL,
 			systemPrompt: `${READER_RULES}\n\n${readerPrompt}\n\n## Notes from the user (${NOTES_PATH})\n\n${notes || '(none yet)'}`,

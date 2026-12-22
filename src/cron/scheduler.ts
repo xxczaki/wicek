@@ -18,7 +18,12 @@ export interface CronJobDef extends JobDef {
 	timezone?: string;
 }
 
+const JOB_TIMEOUT_MS = 3 * 60 * 60_000;
+const JOB_TIMEOUT_REASON =
+	'It was still running after 3 hours, so I stopped it.';
+
 const tasks: ScheduledTask[] = [];
+const runningJobs = new Map<AbortController, string>();
 
 function loadCronConfig(configPath: string): CronJobDef[] {
 	try {
@@ -37,11 +42,21 @@ export async function executeJob(
 ) {
 	logger.info({ name: job.name }, 'Executing job');
 
+	const controller = new AbortController();
+	const timeout = setTimeout(
+		() => controller.abort(JOB_TIMEOUT_REASON),
+		JOB_TIMEOUT_MS,
+	);
+	runningJobs.set(controller, job.name);
+
 	let failure: string | undefined;
 	let text = '';
 
 	try {
-		const events = agent({ prompt: job.prompt });
+		const events = agent({
+			prompt: job.prompt,
+			abortController: controller,
+		});
 
 		for await (const event of events) {
 			if (event.type === 'text') {
@@ -56,6 +71,17 @@ export async function executeJob(
 		}
 	} catch (error) {
 		failure = error instanceof Error ? error.message : String(error);
+	} finally {
+		clearTimeout(timeout);
+		runningJobs.delete(controller);
+	}
+
+	if (controller.signal.aborted) {
+		if (controller.signal.reason !== JOB_TIMEOUT_REASON) {
+			logger.info({ name: job.name }, 'Job stopped by the user');
+			return;
+		}
+		failure = JOB_TIMEOUT_REASON;
 	}
 
 	if (!failure && !text) {
@@ -73,6 +99,12 @@ export async function executeJob(
 	} catch (error) {
 		logger.error({ error, name: job.name }, 'Job delivery failed');
 	}
+}
+
+export function stopRunningJobs(): string[] {
+	const names = [...runningJobs.values()];
+	for (const controller of runningJobs.keys()) controller.abort();
+	return names;
 }
 
 export function initCronScheduler(client: Client, configPath?: string) {

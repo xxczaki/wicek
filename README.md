@@ -41,7 +41,7 @@ Some data, like bank transactions, is both sensitive and partly written by third
 - **Website logins** – logins from a 1Password vault, emailed codes included, without the model seeing a password
 - **Apple Health** – a small iPhone app (`ios/`) uploads a HealthKit snapshot, signed with a Secure Enclave key, to its own reader
 - **Commute alerts** – checks the routes in `commute.json` against live BVG/VBB data and DMs alternatives only when a disruption hits them
-- **Schedules** – cron prompts in git, such as the weekly ETF recap and maintenance sweeps
+- **Schedules** – cron prompts in git, such as the weekly ETF recap and maintenance sweeps. Background jobs stop after 3 hours or on `/stop`, while conversations have no time limit
 - **Memory** – Claude Code's auto-memory on persistent storage
 
 ## Deployment
