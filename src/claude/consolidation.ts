@@ -41,7 +41,7 @@ export async function sweep(client: Client, agent = streamAgent) {
 		const summaries: string[] = [];
 		for (const { key, sessionId } of pendingConsolidation(IDLE_THRESHOLD_MS)) {
 			try {
-				const summary = await consolidate(key, sessionId, agent);
+				const summary = await consolidate({ key, sessionId, agent });
 				markConsolidated(key);
 
 				if (summary && summary !== NO_CHANGES) summaries.push(summary);
@@ -58,11 +58,15 @@ export async function sweep(client: Client, agent = streamAgent) {
 	}
 }
 
-async function consolidate(
-	key: string,
-	sessionId: string,
-	agent: typeof streamAgent,
-): Promise<string> {
+async function consolidate({
+	key,
+	sessionId,
+	agent,
+}: {
+	key: string;
+	sessionId: string;
+	agent: typeof streamAgent;
+}): Promise<string> {
 	const isJob = key.startsWith('cron:');
 	let text = '';
 	for await (const event of agent({
