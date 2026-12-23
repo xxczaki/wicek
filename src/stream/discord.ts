@@ -10,10 +10,8 @@ import {
 	type SendableChannels,
 } from 'discord.js';
 import type { AgentEvent } from '../claude/events.ts';
-import { recordNotice } from '../claude/notices.ts';
 import { type ReaderAnswer, rememberAnswerMessage } from '../claude/readers.ts';
 import { redactSecrets } from '../claude/secrets.ts';
-import { directMessageKey } from '../claude/sessions.ts';
 import logger from '../utils/logger.ts';
 
 interface ToolLine {
@@ -120,7 +118,6 @@ export async function streamToDiscord(
 			switch (event.type) {
 				case 'thinking':
 				case 'session':
-				case 'context':
 					break;
 
 				case 'text': {
@@ -247,7 +244,6 @@ export async function sendDirectMessage(
 	for (const chunk of splitText(text, SAFE_LIMIT)) {
 		posts.set(await sendText(user, chunk), chunk);
 	}
-	recordNotice(directMessageKey(userId), redactSecrets(text));
 	await attachMentionedFiles(posts);
 }
 
@@ -285,13 +281,6 @@ export async function sendReaderAnswer(
 		const message = await target.send({ embeds: [embed] });
 		rememberAnswerMessage(message.id, reader);
 	}
-}
-
-export function isPrivateAnswer(message: Message): boolean {
-	return (
-		message.author.id === message.client.user.id &&
-		message.embeds.some((embed) => embed.footer?.text === PRIVATE_FOOTER)
-	);
 }
 
 function splitText(text: string, limit: number): string[] {

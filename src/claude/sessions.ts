@@ -9,7 +9,6 @@ interface SessionEntry {
 	lastConsolidated?: number;
 }
 
-const JOB_PREFIX = 'cron:';
 const CLEARED_PREFIX = 'cleared:';
 
 const sessions = new Map<string, SessionEntry>();
@@ -49,22 +48,6 @@ function save() {
 	} catch (error) {
 		logger.error({ error }, 'Failed to save session mappings');
 	}
-}
-
-export function directMessageKey(userId: string): string {
-	return `dm:${userId}`;
-}
-
-export function jobSessionKey(jobName: string): string {
-	return `${JOB_PREFIX}${jobName}`;
-}
-
-export function isJobSession(key: string): boolean {
-	return key.startsWith(JOB_PREFIX);
-}
-
-export function isChatSession(key: string): boolean {
-	return !isJobSession(key) && !key.startsWith(CLEARED_PREFIX);
 }
 
 export function getSession(key: string): string | undefined {

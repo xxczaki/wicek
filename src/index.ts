@@ -1,12 +1,7 @@
 import { initConsolidation } from './claude/consolidation.ts';
 import { flushSessions } from './claude/sessions.ts';
 import { initCommuteChecks, stopCommuteChecks } from './commute/scheduler.ts';
-import {
-	initCronScheduler,
-	resumeJobs,
-	stopCronScheduler,
-	suspendJobs,
-} from './cron/scheduler.ts';
+import { initCronScheduler, stopCronScheduler } from './cron/scheduler.ts';
 import { createClient } from './discord/client.ts';
 import { registerCommands } from './discord/commands.ts';
 import {
@@ -31,9 +26,6 @@ const webhookServer = startWebhookServer(client);
 
 client.once('ready', (c) => {
 	logger.info({ user: c.user.tag }, 'Bot ready');
-	resumeJobs(client).catch((error) =>
-		logger.error({ error }, 'Failed to resume interrupted jobs'),
-	);
 	initCronScheduler(client);
 	initCommuteChecks(client);
 	initConsolidation(client);
@@ -57,7 +49,6 @@ async function shutdown(signal: string) {
 	stopCronScheduler();
 	stopCommuteChecks();
 	webhookServer.close();
-	suspendJobs();
 	await Promise.race([
 		interruptActiveRun(),
 		new Promise((resolve) => setTimeout(resolve, SHUTDOWN_NOTICE_TIMEOUT_MS)),

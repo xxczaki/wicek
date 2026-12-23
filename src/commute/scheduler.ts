@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import type { Client } from 'discord.js';
 import { type ScheduledTask, schedule } from 'node-cron';
-import { streamAgent } from '../claude/agent.ts';
+import { type StreamAgentOptions, streamAgent } from '../claude/agent.ts';
 import { executeJob } from '../cron/scheduler.ts';
 import { sendDirectMessage } from '../stream/discord.ts';
 import { getEnvList } from '../utils/env.ts';
@@ -62,7 +62,7 @@ export async function runCommuteCheck(
 	ownerId: string,
 	{
 		api = bvgApi,
-		agent = streamAgent,
+		agent = runWithoutMcp,
 		now = () => new Date(),
 	}: CommuteCheckDeps = {},
 ) {
@@ -97,7 +97,6 @@ export async function runCommuteCheck(
 			name: `commute-${trip.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
 			prompt: buildCommutePrompt(trip, reports, config),
 			targetUserId: ownerId,
-			withoutMcp: true,
 		},
 		client,
 		agent,
@@ -150,4 +149,8 @@ function describeLeg(report: LegReport): string {
 	return [`${header}: AFFECTED – ${details.join(', ')}.`, ...notices].join(
 		'\n',
 	);
+}
+
+function runWithoutMcp(options: StreamAgentOptions) {
+	return streamAgent({ ...options, withoutMcp: true });
 }

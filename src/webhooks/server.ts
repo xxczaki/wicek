@@ -1,13 +1,14 @@
 import {
 	createServer,
 	type IncomingMessage,
+	type Server,
 	type ServerResponse,
 } from 'node:http';
 import { join } from 'node:path';
 import type { Client } from 'discord.js';
+import { type StreamAgentOptions, streamAgent } from '../claude/agent.ts';
 import { findReader } from '../claude/readers.ts';
 import { executeJob } from '../cron/scheduler.ts';
-import { trackJob } from '../cron/tracked-jobs.ts';
 import { getOwnerId } from '../discord/guards.ts';
 import {
 	type MessageTarget,
@@ -46,11 +47,7 @@ const PROMPT_BUILDERS: Record<string, (lines: string[]) => string> = {
 	grafana: buildGrafanaPrompt,
 };
 
-export interface WebhookServer {
-	close: () => void;
-}
-
-export function startWebhookServer(client: Client): WebhookServer {
+export function startWebhookServer(client: Client): Server {
 	const port = Number(getOptionalEnv('WEBHOOK_PORT') ?? DEFAULT_WEBHOOK_PORT);
 	const ownerId = getOwnerId();
 
@@ -62,11 +59,9 @@ export function startWebhookServer(client: Client): WebhookServer {
 				name: `webhook-${topic}`,
 				prompt: PROMPT_BUILDERS[topic](lines),
 				targetUserId: ownerId,
-				withoutMcp: true,
 			};
-			const tracked = trackJob(job);
 			runQueue = runQueue
-				.then(() => executeJob(job, client, undefined, tracked))
+				.then(() => executeJob(job, client, runWithoutMcp))
 				.catch((error) => logger.error({ error, topic }, 'Webhook run failed'));
 		},
 		windowMs: BATCH_WINDOW_MS,
@@ -116,12 +111,7 @@ export function startWebhookServer(client: Client): WebhookServer {
 	});
 
 	server.listen(port, () => logger.info({ port }, 'Webhook server listening'));
-	return {
-		close: () => {
-			server.close();
-			batcher.flushPending();
-		},
-	};
+	return server;
 }
 
 async function conversationTarget(
@@ -135,6 +125,10 @@ async function conversationTarget(
 		if (channel?.isSendable()) return channel;
 	}
 	return client.users.fetch(kind === 'dm' && id ? id : ownerId);
+}
+
+function runWithoutMcp(options: StreamAgentOptions) {
+	return streamAgent({ ...options, withoutMcp: true });
 }
 
 function readerUploadName(request: IncomingMessage): string | undefined {

@@ -10,7 +10,7 @@ const ASK_COMMAND = new SlashCommandBuilder()
 
 const CLEAR_COMMAND = new SlashCommandBuilder()
 	.setName('clear')
-	.setDescription('Start a fresh conversation (memory is kept)');
+	.setDescription('Reset conversation context');
 
 const STOP_COMMAND = new SlashCommandBuilder()
 	.setName('stop')

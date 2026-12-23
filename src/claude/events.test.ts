@@ -71,25 +71,6 @@ test('summarizes Bash tool input as the command', () => {
 	if (events[0].type === 'tool_start') assert.equal(events[0].input, 'ls -la');
 });
 
-test('reports the context size of main-thread messages only', () => {
-	const message = {
-		content: [],
-		usage: {
-			input_tokens: 5,
-			cache_read_input_tokens: 100,
-			cache_creation_input_tokens: 20,
-		},
-	};
-	assert.deepEqual(
-		map({ type: 'assistant', parent_tool_use_id: null, message }),
-		[{ type: 'context', tokens: 125 }],
-	);
-	assert.deepEqual(
-		map({ type: 'assistant', parent_tool_use_id: 'tool-1', message }),
-		[],
-	);
-});
-
 test('ignores tool_result blocks from a user message', () => {
 	const events = map({
 		type: 'user',
