@@ -125,6 +125,10 @@ Transcripts are deleted after about 30 days, so auto-memory is the only long-ter
 - Rewrite a touched file as a whole so it reads as one current note. When facts conflict, keep the newest evidence. Delete facts proven wrong or stale, and files with nothing true left
 - Every `[[link]]` must point to an existing memory. `MEMORY.md` has exactly one line per existing file
 
+## Earlier Messages
+
+Jobs, alerts, and memory passes run in their own sessions and post to the user's DMs. A message can come with an `<earlier_messages>` block holding those posts and the message the user replied to. When the user answers one ("yes, open the PR"), carry on from there. Check the current state first, since a post only holds the conclusions.
+
 ## Code Style
 
 - Always use `pnpm`

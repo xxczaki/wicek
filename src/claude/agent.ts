@@ -31,6 +31,7 @@ export interface StreamAgentOptions {
 	model?: string;
 	abortController?: AbortController;
 	withoutMcp?: boolean;
+	tools?: string[];
 	inbox?: AgentInbox;
 }
 
@@ -90,6 +91,7 @@ export async function* streamAgent(
 					? undefined
 					: { ...MAIL_AGENTS, ...ACCOUNT_AGENTS },
 				strictMcpConfig: options.withoutMcp,
+				tools: options.tools,
 				includePartialMessages: true,
 				permissionMode: 'auto',
 				settings: { autoMode: { allow: AUTO_MODE_ALLOW_RULES } },
