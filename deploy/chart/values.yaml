@@ -148,9 +148,15 @@ securityContext:
     drop: ["ALL"]
   seccompProfile:
     type: RuntimeDefault
+# -- Limit for the whole Wicek pod, on top of the container limits (needs Kubernetes 1.34)
+podResources:
+  limits:
+    memory: "1536Mi"
+# The request also decides who dies first when memory runs out. Keep it well above
+# chromium's, so the kernel kills the browser and not the agent.
 resources:
   requests:
-    memory: "128Mi"
+    memory: "512Mi"
     cpu: "50m"
   limits:
     memory: "1Gi"
@@ -174,10 +180,10 @@ chromium:
     tag: ""
   resources:
     requests:
-      memory: "512Mi"
+      memory: "128Mi"
       cpu: "100m"
     limits:
-      memory: "1536Mi"
+      memory: "768Mi"
       cpu: "1000m"
 accountBrowser:
   # -- Run a second Chromium in its own pod for the account-browser agent, driven through an
@@ -186,9 +192,20 @@ accountBrowser:
   # values. Uses the chromium image.
   # @section -- Account Browser
   enabled: false
+  # -- PriorityClass of the pod. A class below 0 makes it the first pod evicted when the node
+  # runs low on memory. The class has to exist already.
+  # @section -- Account Browser
+  priorityClassName: ""
+  # -- Limit for the whole account browser pod, on top of the container limits
+  # @section -- Account Browser
+  podResources:
+    limits:
+      memory: "1Gi"
+  # The low request matters: under memory pressure, the kubelet first evicts pods that use
+  # more than they requested.
   resources:
     requests:
-      memory: "512Mi"
+      memory: "128Mi"
       cpu: "100m"
     limits:
       memory: "768Mi"
@@ -215,7 +232,7 @@ accountBrowser:
       memory: "96Mi"
       cpu: "10m"
     limits:
-      memory: "512Mi"
+      memory: "384Mi"
       cpu: "500m"
 # -- Isolated readers: each answers questions about one untrusted data source from its own
 # VM (runtimeClassName) with Bash only, behind its own credential broker pod that reaches
