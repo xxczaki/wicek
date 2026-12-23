@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Client } from 'discord.js';
 import type { StreamAgentOptions } from './agent.ts';
+import { sweep } from './consolidation.ts';
 import type { AgentEvent } from './events.ts';
+import { clearSession, getSession, setSession } from './sessions.ts';
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'wicek-consolidation-'));
 writeFileSync(
@@ -15,9 +17,6 @@ writeFileSync(
 		'cron:webhook-github': { sessionId: 'job', lastUsed: 1 },
 	}),
 );
-
-const { sweep } = await import('./consolidation.ts');
-const { clearSession, getSession, setSession } = await import('./sessions.ts');
 
 const calls: StreamAgentOptions[] = [];
 async function* agent(options: StreamAgentOptions): AsyncGenerator<AgentEvent> {
