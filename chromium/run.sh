@@ -44,18 +44,39 @@ if [ -z "${BROWSER_ACTIVITY_FILE:-}" ]; then
 	exec "$@"
 fi
 
-# The MCP sidecar writes the Unix time of each browser action.
+# At its memory limit Chromium can thrash for minutes before the kernel kills
+# it, and that disk traffic slows down the whole node. Kill it at 85% instead.
+# The container keeps running, so the profile survives.
+is_near_memory_limit() {
+	limit=$(cat /sys/fs/cgroup/memory.max 2>/dev/null) || return 1
+	[ "$limit" != max ] || return 1
+	while read -r name bytes; do
+		[ "$name" = anon ] || continue
+		[ "$bytes" -gt "$((limit / 100 * 85))" ]
+		return
+	done </sys/fs/cgroup/memory.stat
+	return 1
+}
+
+# The caller writes the Unix time of each browser action.
 pid=
 while sleep 1; do
 	if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
 		wait "$pid" || true
 		pid=
 	fi
+	if [ -n "$pid" ] && is_near_memory_limit; then
+		echo "Chromium is close to the memory limit, killing it" >&2
+		kill -KILL "-$pid" 2>/dev/null || true
+		wait "$pid" || true
+		pid=
+		sleep 2
+	fi
 	[ -s "$BROWSER_ACTIVITY_FILE" ] || continue
 	read -r last < "$BROWSER_ACTIVITY_FILE" || continue
 	if [ "$(( $(date +%s) - last ))" -lt 600 ]; then
 		if [ -z "$pid" ]; then
-			"$@" about:blank &
+			setsid "$@" about:blank &
 			pid=$!
 		fi
 	elif [ -n "$pid" ]; then
