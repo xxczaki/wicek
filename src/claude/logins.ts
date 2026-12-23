@@ -11,6 +11,7 @@ import { z } from 'zod';
 import logger from '../utils/logger.ts';
 import { DOWNLOAD_TOOLS } from './downloads.ts';
 import { getThroughProxy } from './mail.ts';
+import { WORK_BROWSER_TOOL_PREFIX } from './work-browser.ts';
 
 export const ACCOUNT_AGENT_NAME = 'account-browser';
 
@@ -23,7 +24,6 @@ const ACCOUNT_AGENT_MAX_TURNS = 80;
 const ACCOUNT_BROWSER_SERVER_NAME = 'account-browser';
 const ACCOUNT_BROWSER_MCP_URL = process.env.ACCOUNT_BROWSER_MCP_URL;
 const BROWSER_TOOL_PREFIX = `mcp__${ACCOUNT_BROWSER_SERVER_NAME}__`;
-const WORK_BROWSER_TOOL_PREFIX = 'mcp__chrome-devtools__';
 const SUBAGENT_HANDBACK_TOOL = 'SubagentHandback';
 const PLACEHOLDER_PREFIX = 'WICEK_LOGIN_';
 const READ_ONLY = { annotations: { readOnlyHint: true } };

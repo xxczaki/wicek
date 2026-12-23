@@ -26,6 +26,10 @@ spec:
       {{- end }}
     spec:
       terminationGracePeriodSeconds: 15
+      {{- with .Values.podResources }}
+      resources:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       serviceAccountName: {{ include "wicek.serviceAccountName" . }}
       securityContext:
         fsGroup: 1000
@@ -163,6 +167,10 @@ spec:
             - name: LOGINS_GATEWAY_PROXY
               value: "http://{{ include "wicek.browserHost" . }}:{{ .Values.accountBrowser.gatewayPort }}"
             {{- end }}
+            {{- if .Values.chromium.enabled }}
+            - name: WORK_BROWSER_ACTIVITY_FILE
+              value: /run/browser/activity
+            {{- end }}
             {{- if .Values.readers }}
             - name: READERS
               value: {{ include "wicek.readers" . | quote }}
@@ -256,6 +264,10 @@ spec:
               mountPath: /usr/local/bin/gh
               subPath: gh
               readOnly: true
+            {{- if .Values.chromium.enabled }}
+            - name: browser-activity
+              mountPath: /run/browser
+            {{- end }}
             {{- if .Values.broker.enabled }}
             - name: broker-ca
               mountPath: /run/broker-ca
@@ -286,6 +298,13 @@ spec:
               drop: ["ALL"]
             seccompProfile:
               type: RuntimeDefault
+          env:
+            - name: BROWSER_ACTIVITY_FILE
+              value: /run/browser/activity
+          volumeMounts:
+            - name: browser-activity
+              mountPath: /run/browser
+              readOnly: true
           {{- with .Values.chromium.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
@@ -300,6 +319,11 @@ spec:
             claimName: {{ include "wicek.fullname" . }}-claude
         - name: extra-bin
           emptyDir: {}
+        {{- if .Values.chromium.enabled }}
+        - name: browser-activity
+          emptyDir:
+            medium: Memory
+        {{- end }}
         {{- if .Values.ssh.knownHosts }}
         - name: ssh-known-hosts
           configMap:

@@ -21,6 +21,7 @@ import {
 } from './readers.ts';
 import { SCREENSHOT_HOOKS } from './screenshots.ts';
 import { agentEnv, REDACTION_HOOKS } from './secrets.ts';
+import { WORK_BROWSER_HOOKS } from './work-browser.ts';
 
 export type { AgentEvent } from './events.ts';
 
@@ -55,6 +56,7 @@ const AGENT_HOOKS = mergeHooks(
 	READER_HOOKS,
 	ACCOUNT_HOOKS,
 	SCREENSHOT_HOOKS,
+	WORK_BROWSER_HOOKS,
 );
 
 export async function* streamAgent(
