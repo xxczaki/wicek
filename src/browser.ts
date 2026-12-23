@@ -104,7 +104,11 @@ async function openSession(): Promise<StreamableHTTPServerTransport> {
 		new StdioClientTransport({
 			command: CHROME_DEVTOOLS_MCP_PATH,
 			args: CHROME_DEVTOOLS_MCP_ARGS,
-			env: { ...cleanEnv(), CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS: '1' },
+			env: {
+				...cleanEnv(),
+				CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS: '1',
+				CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: '1',
+			},
 			stderr: 'ignore',
 		}),
 	);
