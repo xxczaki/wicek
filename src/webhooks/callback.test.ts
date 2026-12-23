@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import type { ReaderAnswer } from '../claude/readers.ts';
+import { handleReaderCallback, readerCallbackName } from './callback.ts';
 
 let readerStub: Server;
 let webhookServer: Server;
@@ -25,9 +26,6 @@ before(async () => {
 		{ name: 'bank', description: 'Bank', url: `http://127.0.0.1:${port}` },
 	]);
 
-	const { handleReaderCallback, readerCallbackName } = await import(
-		'./callback.ts'
-	);
 	webhookServer = createServer((request, response) => {
 		const name = readerCallbackName(request);
 		if (!name) return response.writeHead(404).end();
