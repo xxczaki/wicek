@@ -28,7 +28,15 @@ export class WebhookBatcher {
 		this.#seen = loadSeen(options.statePath);
 	}
 
-	add(topic: string, key: string, line: string): AddResult {
+	add({
+		topic,
+		key,
+		line,
+	}: {
+		topic: string;
+		key: string;
+		line: string;
+	}): AddResult {
 		this.#prune();
 		const nowMs = Date.now();
 

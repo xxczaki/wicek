@@ -27,11 +27,11 @@ export async function handleReaderReply(message: Message): Promise<boolean> {
 
 	try {
 		await channel.sendTyping();
-		const answer = await queryReader(
+		const answer = await queryReader({
 			reader,
 			question,
-			contextKey(channel, message.author.id),
-		);
+			conversation: contextKey(channel, message.author.id),
+		});
 		if (answer === undefined) throw new Error('failed with 404');
 		await sendReaderAnswer(channel, { reader: reader.name, answer });
 	} catch (error) {

@@ -14,11 +14,15 @@ function sign(body: Buffer, secret = SECRET) {
 	return `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
 }
 
-function workflowRun(
-	headBranch: string,
-	conclusion: string,
+function workflowRun({
+	headBranch,
+	conclusion,
 	action = 'completed',
-): GithubPayload {
+}: {
+	headBranch: string;
+	conclusion: string;
+	action?: string;
+}): GithubPayload {
 	return {
 		action,
 		repository,
@@ -48,17 +52,40 @@ function checkSuite(headBranch: string | null, conclusion: string) {
 
 test('accepts a valid signature', () => {
 	const body = Buffer.from('{"zen":"Keep it logically awesome."}');
-	assert.equal(verifyGithubSignature(SECRET, body, sign(body)), true);
+	assert.equal(
+		verifyGithubSignature({ secret: SECRET, body, signature: sign(body) }),
+		true,
+	);
 });
 
 test('rejects a missing, malformed, or wrong signature', () => {
 	const body = Buffer.from('{"action":"completed"}');
-	assert.equal(verifyGithubSignature(SECRET, body, undefined), false);
-	assert.equal(verifyGithubSignature(SECRET, body, 'sha1=abc'), false);
-	assert.equal(verifyGithubSignature(SECRET, body, 'sha256=abc'), false);
-	assert.equal(verifyGithubSignature(SECRET, body, sign(body, 'other')), false);
 	assert.equal(
-		verifyGithubSignature(SECRET, Buffer.from('{}'), sign(body)),
+		verifyGithubSignature({ secret: SECRET, body, signature: undefined }),
+		false,
+	);
+	assert.equal(
+		verifyGithubSignature({ secret: SECRET, body, signature: 'sha1=abc' }),
+		false,
+	);
+	assert.equal(
+		verifyGithubSignature({ secret: SECRET, body, signature: 'sha256=abc' }),
+		false,
+	);
+	assert.equal(
+		verifyGithubSignature({
+			secret: SECRET,
+			body,
+			signature: sign(body, 'other'),
+		}),
+		false,
+	);
+	assert.equal(
+		verifyGithubSignature({
+			secret: SECRET,
+			body: Buffer.from('{}'),
+			signature: sign(body),
+		}),
 		false,
 	);
 });
@@ -66,7 +93,7 @@ test('rejects a missing, malformed, or wrong signature', () => {
 test('acts on failed workflow runs on the default branch', () => {
 	const failure = parseGithubFailure(
 		'workflow_run',
-		workflowRun('main', 'failure'),
+		workflowRun({ headBranch: 'main', conclusion: 'failure' }),
 	);
 	assert.equal(failure?.key, 'xxczaki/wicek@abc123');
 	assert.match(failure?.line ?? '', /workflow "CI" failed on `main`/);
@@ -76,18 +103,25 @@ test('acts on failed workflow runs on the default branch', () => {
 test('acts on failed workflow runs on Renovate branches', () => {
 	const failure = parseGithubFailure(
 		'workflow_run',
-		workflowRun('renovate/pnpm-12.x', 'failure'),
+		workflowRun({ headBranch: 'renovate/pnpm-12.x', conclusion: 'failure' }),
 	);
 	assert.ok(failure);
 });
 
 test('ignores successful, in-progress, and unrelated-branch workflow runs', () => {
 	for (const payload of [
-		workflowRun('main', 'success'),
-		workflowRun('main', 'cancelled'),
-		workflowRun('main', 'failure', 'requested'),
-		workflowRun('feat/webhooks', 'failure'),
-		workflowRun('maintenance/fix-lockfile', 'failure'),
+		workflowRun({ headBranch: 'main', conclusion: 'success' }),
+		workflowRun({ headBranch: 'main', conclusion: 'cancelled' }),
+		workflowRun({
+			headBranch: 'main',
+			conclusion: 'failure',
+			action: 'requested',
+		}),
+		workflowRun({ headBranch: 'feat/webhooks', conclusion: 'failure' }),
+		workflowRun({
+			headBranch: 'maintenance/fix-lockfile',
+			conclusion: 'failure',
+		}),
 	]) {
 		assert.equal(parseGithubFailure('workflow_run', payload), undefined);
 	}
@@ -139,7 +173,10 @@ test('acts on failing check runs on Renovate PRs', () => {
 test('ignores other events', () => {
 	assert.equal(parseGithubFailure('ping', { repository }), undefined);
 	assert.equal(
-		parseGithubFailure('push', workflowRun('main', 'failure')),
+		parseGithubFailure(
+			'push',
+			workflowRun({ headBranch: 'main', conclusion: 'failure' }),
+		),
 		undefined,
 	);
 });

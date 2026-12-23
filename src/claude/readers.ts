@@ -57,7 +57,7 @@ The reader remembers earlier questions and answers in this conversation. Pass th
 						question: z.string().min(1),
 					},
 					({ reader, question }) =>
-						askReader(reader, question, conversation, deliver),
+						askReader({ name: reader, question, conversation, deliver }),
 				),
 			],
 		}),
@@ -84,20 +84,32 @@ export function readerForAnswerMessage(messageId: string): Reader | undefined {
 	return readerName ? findReader(readerName) : undefined;
 }
 
-export function queryReader(
-	reader: Reader,
-	question: string,
-	conversation?: string,
-): Promise<string | undefined> {
+export function queryReader({
+	reader,
+	question,
+	conversation,
+}: {
+	reader: Reader;
+	question: string;
+	conversation?: string;
+}): Promise<string | undefined> {
 	if (conversation) lastConversations.set(reader.name, conversation);
-	return postToReader(reader, '/ask', { question, conversation });
+	return postToReader({
+		reader,
+		path: '/ask',
+		body: { question, conversation },
+	});
 }
 
-export async function postToReader(
-	reader: Reader,
-	path: '/ask' | '/callback',
-	body: unknown,
-): Promise<string | undefined> {
+export async function postToReader({
+	reader,
+	path,
+	body,
+}: {
+	reader: Reader;
+	path: '/ask' | '/callback';
+	body: unknown;
+}): Promise<string | undefined> {
 	const response = await fetch(new URL(path, reader.url), {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
@@ -114,17 +126,22 @@ function configuredReaders(): Reader[] {
 	return JSON.parse(process.env.READERS ?? '[]');
 }
 
-async function askReader(
-	name: string,
-	question: string,
-	conversation: string | undefined,
-	deliver: (answer: ReaderAnswer) => void,
-) {
+async function askReader({
+	name,
+	question,
+	conversation,
+	deliver,
+}: {
+	name: string;
+	question: string;
+	conversation: string | undefined;
+	deliver: (answer: ReaderAnswer) => void;
+}) {
 	const reader = findReader(name);
 	if (!reader) return textResult(`Unknown reader ${name}`, true);
 
 	try {
-		const answer = await queryReader(reader, question, conversation);
+		const answer = await queryReader({ reader, question, conversation });
 		if (answer === undefined) {
 			return textResult(`Reader ${name} failed with 404`, true);
 		}

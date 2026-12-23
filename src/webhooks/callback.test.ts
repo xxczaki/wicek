@@ -29,8 +29,13 @@ before(async () => {
 	webhookServer = createServer((request, response) => {
 		const name = readerCallbackName(request);
 		if (!name) return response.writeHead(404).end();
-		handleReaderCallback(name, request, response, async (answer) => {
-			delivered.push(answer);
+		handleReaderCallback({
+			readerName: name,
+			request,
+			response,
+			deliver: async (answer) => {
+				delivered.push(answer);
+			},
 		});
 	}).listen(0);
 });

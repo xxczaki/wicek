@@ -48,7 +48,15 @@ export function deviceKeyId(publicKeyDer: Buffer): string {
 export class ReplayGuard {
 	#expiryByTokenId = new Map<string, number>();
 
-	claim(tokenId: string, expiresAtSeconds: number, nowSeconds: number) {
+	claim({
+		tokenId,
+		expiresAtSeconds,
+		nowSeconds,
+	}: {
+		tokenId: string;
+		expiresAtSeconds: number;
+		nowSeconds: number;
+	}) {
 		for (const [seenId, expiry] of this.#expiryByTokenId) {
 			if (expiry + CLOCK_SKEW_S < nowSeconds) {
 				this.#expiryByTokenId.delete(seenId);
@@ -107,7 +115,13 @@ export function verifyDeviceToken(options: {
 	if (typeof jti !== 'string' || jti.length < 16 || jti.length > 128) {
 		return reject('bad token id');
 	}
-	if (!options.replayGuard.claim(jti, exp, nowSeconds)) {
+	if (
+		!options.replayGuard.claim({
+			tokenId: jti,
+			expiresAtSeconds: exp,
+			nowSeconds,
+		})
+	) {
 		return reject('replayed token');
 	}
 

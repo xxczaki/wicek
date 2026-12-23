@@ -19,12 +19,17 @@ export function readerCallbackName(request: IncomingMessage) {
 
 // Public: anyone can call this, so it never reflects input and only reaches
 // the model when the reader confirms the state it saved for a pending redirect
-export function handleReaderCallback(
-	readerName: string,
-	request: IncomingMessage,
-	response: ServerResponse,
-	deliver: (answer: ReaderAnswer) => Promise<void>,
-) {
+export function handleReaderCallback({
+	readerName,
+	request,
+	response,
+	deliver,
+}: {
+	readerName: string;
+	request: IncomingMessage;
+	response: ServerResponse;
+	deliver: (answer: ReaderAnswer) => Promise<void>;
+}) {
 	const reader = findReader(readerName);
 	if (!reader) {
 		response.writeHead(404).end();
@@ -43,7 +48,7 @@ export function handleReaderCallback(
 	if (JSON.stringify(params).length > MAX_CALLBACK_PARAMS_BYTES) return;
 
 	const conversation = lastConversationFor(readerName);
-	postToReader(reader, '/callback', { params, conversation })
+	postToReader({ reader, path: '/callback', body: { params, conversation } })
 		.then((answer) => {
 			if (answer === undefined) {
 				logger.warn({ reader: readerName }, 'Callback without a pending state');

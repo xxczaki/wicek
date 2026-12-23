@@ -31,11 +31,15 @@ function createChannel() {
 	return { channel, sent };
 }
 
-function createReply(
-	channel: ReturnType<typeof createChannel>['channel'],
-	repliedToId: string | undefined,
-	content: string,
-) {
+function createReply({
+	channel,
+	repliedToId,
+	content,
+}: {
+	channel: ReturnType<typeof createChannel>['channel'];
+	repliedToId: string | undefined;
+	content: string;
+}) {
 	return {
 		channel,
 		channelId: CHANNEL_ID,
@@ -63,7 +67,11 @@ test('a reply to a private answer goes straight to its reader', async (context) 
 	);
 
 	const handled = await handleReaderReply(
-		createReply(channel, 'sent-0', '<@bot-1> why was Nov 28 short?'),
+		createReply({
+			channel,
+			repliedToId: 'sent-0',
+			content: '<@bot-1> why was Nov 28 short?',
+		}),
 	);
 
 	assert.equal(handled, true);
@@ -84,11 +92,15 @@ test('other messages are left to Wicek', async () => {
 	const { channel } = createChannel();
 
 	assert.equal(
-		await handleReaderReply(createReply(channel, undefined, 'hi')),
+		await handleReaderReply(
+			createReply({ channel, repliedToId: undefined, content: 'hi' }),
+		),
 		false,
 	);
 	assert.equal(
-		await handleReaderReply(createReply(channel, 'unknown', 'hi')),
+		await handleReaderReply(
+			createReply({ channel, repliedToId: 'unknown', content: 'hi' }),
+		),
 		false,
 	);
 });
@@ -100,7 +112,9 @@ test('a failing reader is reported in the channel', async (context) => {
 		throw new Error('connect ECONNREFUSED');
 	});
 
-	await handleReaderReply(createReply(channel, 'sent-0', 'and last week?'));
+	await handleReaderReply(
+		createReply({ channel, repliedToId: 'sent-0', content: 'and last week?' }),
+	);
 
 	assert.equal(
 		sent.at(-1)?.content,

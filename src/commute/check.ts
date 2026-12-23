@@ -29,31 +29,46 @@ export interface LegReport {
 	affected: boolean;
 }
 
-export async function checkLeg(
-	api: TransitApi,
-	leg: CommuteLeg,
-	windowStart: Date,
-	windowMinutes: number,
-): Promise<LegReport> {
+export async function checkLeg({
+	api,
+	leg,
+	windowStart,
+	windowMinutes,
+}: {
+	api: TransitApi;
+	leg: CommuteLeg;
+	windowStart: Date;
+	windowMinutes: number;
+}): Promise<LegReport> {
 	const windowEnd = new Date(windowStart.getTime() + windowMinutes * 60_000);
 	const [from, to, departures] = await Promise.all([
 		api.stop(leg.from),
 		api.stop(leg.to),
-		api.departures(leg.from, windowStart, windowMinutes),
+		api.departures({
+			stopId: leg.from,
+			when: windowStart,
+			durationMinutes: windowMinutes,
+		}),
 	]);
 	const lineDepartures = departures.filter(
 		(departure) => departure.line.name === leg.line,
 	);
-	const trips = await mapWithConcurrency(
-		lineDepartures,
-		TRIP_FETCH_CONCURRENCY,
-		(departure) => api.trip(departure.tripId).catch(() => undefined),
-	);
+	const trips = await mapWithConcurrency({
+		items: lineDepartures,
+		concurrency: TRIP_FETCH_CONCURRENCY,
+		mapper: (departure) => api.trip(departure.tripId).catch(() => undefined),
+	});
 
 	const classified = resolveUnknownDirections(
 		lineDepartures.map((departure, index) => ({
 			departure,
-			classification: classify(departure, trips[index], leg, from, to),
+			classification: classify({
+				departure,
+				trip: trips[index],
+				leg,
+				from,
+				to,
+			}),
 		})),
 	);
 
@@ -74,12 +89,16 @@ export async function checkLeg(
 		),
 	);
 
-	const maxGapMinutes = longestGapMinutes(usableTimes, windowStart, windowEnd);
-	const plannedMaxGapMinutes = longestGapMinutes(
-		plannedTimes,
+	const maxGapMinutes = longestGapMinutes({
+		times: usableTimes,
 		windowStart,
 		windowEnd,
-	);
+	});
+	const plannedMaxGapMinutes = longestGapMinutes({
+		times: plannedTimes,
+		windowStart,
+		windowEnd,
+	});
 
 	return {
 		leg,
@@ -101,24 +120,37 @@ export async function checkLeg(
 	};
 }
 
-function classify(
-	departure: Departure,
-	trip: Trip | undefined,
-	leg: CommuteLeg,
-	from: Stop,
-	to: Stop,
-): Classification | undefined {
+function classify({
+	departure,
+	trip,
+	leg,
+	from,
+	to,
+}: {
+	departure: Departure;
+	trip: Trip | undefined;
+	leg: CommuteLeg;
+	from: Stop;
+	to: Stop;
+}): Classification | undefined {
 	const stopovers = trip?.stopovers;
 	if (!stopovers) return undefined;
 
-	const fromIndex = findFromIndex(stopovers, leg.from, departure.plannedWhen);
+	const fromIndex = findFromIndex({
+		stopovers,
+		fromId: leg.from,
+		plannedWhen: departure.plannedWhen,
+	});
 	if (fromIndex === -1) return undefined;
 
 	const toIndex = stopovers.findIndex(
 		(stopover, index) => index > fromIndex && stopover.stop.id === leg.to,
 	);
 
-	if (toIndex === -1 && continuesAroundLoop(stopovers, fromIndex, leg.to)) {
+	if (
+		toIndex === -1 &&
+		continuesAroundLoop({ stopovers, fromIndex, toId: leg.to })
+	) {
 		if (
 			departure.cancelled ||
 			trip.cancelled ||
@@ -129,7 +161,11 @@ function classify(
 		if (stopovers[stopovers.length - 1].cancelled) {
 			return {
 				kind: 'ends-early',
-				endsAt: lastServedStop(stopovers, fromIndex, stopovers.length),
+				endsAt: lastServedStop({
+					stopovers,
+					fromIndex,
+					beforeIndex: stopovers.length,
+				}),
 			};
 		}
 		const time = departure.when ?? departure.plannedWhen;
@@ -137,14 +173,18 @@ function classify(
 	}
 
 	if (toIndex === -1) {
-		if (!headsTowards(stopovers, fromIndex, from, to)) {
+		if (!headsTowards({ stopovers, fromIndex, from, to })) {
 			return { kind: 'other-direction' };
 		}
 		return departure.cancelled || trip.cancelled
 			? { kind: 'cancelled' }
 			: {
 					kind: 'ends-early',
-					endsAt: lastServedStop(stopovers, fromIndex, stopovers.length),
+					endsAt: lastServedStop({
+						stopovers,
+						fromIndex,
+						beforeIndex: stopovers.length,
+					}),
 				};
 	}
 
@@ -154,7 +194,7 @@ function classify(
 	if (stopovers[toIndex].cancelled) {
 		return {
 			kind: 'ends-early',
-			endsAt: lastServedStop(stopovers, fromIndex, toIndex),
+			endsAt: lastServedStop({ stopovers, fromIndex, beforeIndex: toIndex }),
 		};
 	}
 
@@ -198,11 +238,15 @@ function classifyByDirection(
 		: { kind: 'cancelled' };
 }
 
-function findFromIndex(
-	stopovers: Stopover[],
-	fromId: string,
-	plannedWhen: string | null,
-): number {
+function findFromIndex({
+	stopovers,
+	fromId,
+	plannedWhen,
+}: {
+	stopovers: Stopover[];
+	fromId: string;
+	plannedWhen: string | null;
+}): number {
 	const exact = stopovers.findIndex(
 		(stopover) =>
 			stopover.stop.id === fromId &&
@@ -215,11 +259,15 @@ function findFromIndex(
 	return stopovers.findIndex((stopover) => stopover.stop.id === fromId);
 }
 
-function continuesAroundLoop(
-	stopovers: Stopover[],
-	fromIndex: number,
-	toId: string,
-): boolean {
+function continuesAroundLoop({
+	stopovers,
+	fromIndex,
+	toId,
+}: {
+	stopovers: Stopover[];
+	fromIndex: number;
+	toId: string;
+}): boolean {
 	const first = stopovers[0];
 	const last = stopovers[stopovers.length - 1];
 	if (stopovers.length < 3 || first.stop.id !== last.stop.id) return false;
@@ -229,12 +277,17 @@ function continuesAroundLoop(
 	);
 }
 
-function headsTowards(
-	stopovers: Stopover[],
-	fromIndex: number,
-	from: Stop,
-	to: Stop,
-): boolean {
+function headsTowards({
+	stopovers,
+	fromIndex,
+	from,
+	to,
+}: {
+	stopovers: Stopover[];
+	fromIndex: number;
+	from: Stop;
+	to: Stop;
+}): boolean {
 	const next = stopovers[fromIndex + 1]?.stop;
 	const fromLocation = from.location ?? stopovers[fromIndex].stop.location;
 	if (!next?.location || !fromLocation || !to.location) return false;
@@ -244,22 +297,30 @@ function headsTowards(
 	);
 }
 
-function lastServedStop(
-	stopovers: Stopover[],
-	fromIndex: number,
-	beforeIndex: number,
-): string | undefined {
+function lastServedStop({
+	stopovers,
+	fromIndex,
+	beforeIndex,
+}: {
+	stopovers: Stopover[];
+	fromIndex: number;
+	beforeIndex: number;
+}): string | undefined {
 	for (let index = beforeIndex - 1; index > fromIndex; index--) {
 		if (!stopovers[index].cancelled) return stopovers[index].stop.name;
 	}
 	return undefined;
 }
 
-function longestGapMinutes(
-	times: string[],
-	windowStart: Date,
-	windowEnd: Date,
-): number {
+function longestGapMinutes({
+	times,
+	windowStart,
+	windowEnd,
+}: {
+	times: string[];
+	windowStart: Date;
+	windowEnd: Date;
+}): number {
 	const start = windowStart.getTime();
 	const end = windowEnd.getTime();
 	const points = [
@@ -313,11 +374,15 @@ function distanceKm(
 	return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(haversine));
 }
 
-async function mapWithConcurrency<Input, Output>(
-	items: Input[],
-	concurrency: number,
-	mapper: (item: Input) => Promise<Output>,
-): Promise<Output[]> {
+async function mapWithConcurrency<Input, Output>({
+	items,
+	concurrency,
+	mapper,
+}: {
+	items: Input[];
+	concurrency: number;
+	mapper: (item: Input) => Promise<Output>;
+}): Promise<Output[]> {
 	const results: Output[] = new Array(items.length);
 	let nextIndex = 0;
 	const workers = Array.from(

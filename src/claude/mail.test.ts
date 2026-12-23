@@ -10,11 +10,15 @@ const MAIN_THREAD = {};
 const MAIL_AGENT = { agent_id: 'agent-1', agent_type: MAIL_AGENT_NAME };
 const OTHER_AGENT = { agent_id: 'agent-2', agent_type: 'general-purpose' };
 
-function preToolUse(
-	toolName: string,
-	toolInput: unknown,
-	caller: Record<string, string>,
-): HookInput {
+function preToolUse({
+	toolName,
+	toolInput,
+	caller,
+}: {
+	toolName: string;
+	toolInput: unknown;
+	caller: Record<string, string>;
+}): HookInput {
 	return {
 		hook_event_name: 'PreToolUse',
 		tool_name: toolName,
@@ -27,13 +31,17 @@ function preToolUse(
 	} as HookInput;
 }
 
-async function decide(
-	toolName: string,
-	toolInput: unknown,
-	caller: Record<string, string>,
-) {
+async function decide({
+	toolName,
+	toolInput,
+	caller,
+}: {
+	toolName: string;
+	toolInput: unknown;
+	caller: Record<string, string>;
+}) {
 	const output = await guardMailAccess(
-		preToolUse(toolName, toolInput, caller),
+		preToolUse({ toolName, toolInput, caller }),
 		'tool-1',
 		{ signal },
 	);
@@ -46,62 +54,101 @@ async function decide(
 test('lets only the mail-reader agent use the mail tools', async () => {
 	const search = 'mcp__mail__search_messages';
 
-	assert.equal(await decide(search, { from: 'alice' }, MAIL_AGENT), undefined);
-	assert.equal(await decide(search, { from: 'alice' }, MAIN_THREAD), 'deny');
-	assert.equal(await decide(search, { from: 'alice' }, OTHER_AGENT), 'deny');
 	assert.equal(
-		await decide(search, {}, { agent_type: MAIL_AGENT_NAME }),
+		await decide({
+			toolName: search,
+			toolInput: { from: 'alice' },
+			caller: MAIL_AGENT,
+		}),
+		undefined,
+	);
+	assert.equal(
+		await decide({
+			toolName: search,
+			toolInput: { from: 'alice' },
+			caller: MAIN_THREAD,
+		}),
+		'deny',
+	);
+	assert.equal(
+		await decide({
+			toolName: search,
+			toolInput: { from: 'alice' },
+			caller: OTHER_AGENT,
+		}),
+		'deny',
+	);
+	assert.equal(
+		await decide({
+			toolName: search,
+			toolInput: {},
+			caller: { agent_type: MAIL_AGENT_NAME },
+		}),
 		'deny',
 	);
 });
 
 test('keeps the mail-reader agent away from every other tool', async () => {
 	for (const toolName of ['Bash', 'WebFetch', 'Write', 'Agent', 'mcp__x__y']) {
-		assert.equal(await decide(toolName, {}, MAIL_AGENT), 'deny');
+		assert.equal(
+			await decide({ toolName, toolInput: {}, caller: MAIL_AGENT }),
+			'deny',
+		);
 	}
 });
 
 test('lets the mail-reader agent read only its saved attachments', async () => {
 	const read = (filePath: string) =>
-		decide('Read', { file_path: filePath }, MAIL_AGENT);
+		decide({
+			toolName: 'Read',
+			toolInput: { file_path: filePath },
+			caller: MAIL_AGENT,
+		});
 
 	assert.equal(await read('/data/outbox/mail/123-invoice.pdf'), undefined);
 	assert.equal(await read('/data/outbox/mail/../../repos/x/.env'), 'deny');
 	assert.equal(await read('/data/outbox/mailbox.pdf'), 'deny');
 	assert.equal(await read('/home/node/.claude/settings.json'), 'deny');
-	assert.equal(await decide('Read', {}, MAIL_AGENT), 'deny');
+	assert.equal(
+		await decide({ toolName: 'Read', toolInput: {}, caller: MAIL_AGENT }),
+		'deny',
+	);
 });
 
 test('lets the mail-reader agent hand its report back', async () => {
 	assert.equal(
-		await decide('SubagentHandback', { result: 'summary' }, MAIL_AGENT),
+		await decide({
+			toolName: 'SubagentHandback',
+			toolInput: { result: 'summary' },
+			caller: MAIL_AGENT,
+		}),
 		undefined,
 	);
 });
 
 test('blocks other tools from reaching the mail gateway directly', async () => {
 	assert.equal(
-		await decide(
-			'Bash',
-			{ command: 'curl -s http://IMAP.broker/search' },
-			MAIN_THREAD,
-		),
+		await decide({
+			toolName: 'Bash',
+			toolInput: { command: 'curl -s http://IMAP.broker/search' },
+			caller: MAIN_THREAD,
+		}),
 		'deny',
 	);
 	assert.equal(
-		await decide(
-			'WebFetch',
-			{ url: 'http://imap.broker/message' },
-			OTHER_AGENT,
-		),
+		await decide({
+			toolName: 'WebFetch',
+			toolInput: { url: 'http://imap.broker/message' },
+			caller: OTHER_AGENT,
+		}),
 		'deny',
 	);
 	assert.equal(
-		await decide(
-			'Bash',
-			{ command: 'curl -s https://example.com' },
-			MAIN_THREAD,
-		),
+		await decide({
+			toolName: 'Bash',
+			toolInput: { command: 'curl -s https://example.com' },
+			caller: MAIN_THREAD,
+		}),
 		undefined,
 	);
 });

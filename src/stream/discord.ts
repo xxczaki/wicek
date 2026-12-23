@@ -52,11 +52,15 @@ export interface MessageTarget {
 	send: (options: MessageCreateOptions) => Promise<Message>;
 }
 
-export async function streamToDiscord(
-	events: AsyncIterable<AgentEvent>,
-	channel: SendableChannels,
-	signal?: AbortSignal,
-): Promise<{ sessionId: string }> {
+export async function streamToDiscord({
+	events,
+	channel,
+	signal,
+}: {
+	events: AsyncIterable<AgentEvent>;
+	channel: SendableChannels;
+	signal?: AbortSignal;
+}): Promise<{ sessionId: string }> {
 	let currentMessage: Message | null = null;
 	let buffer = '';
 	let lastFlush = 0;
@@ -234,11 +238,15 @@ export async function streamToDiscord(
 	return { sessionId };
 }
 
-export async function sendDirectMessage(
-	client: Client,
-	userId: string,
-	text: string,
-) {
+export async function sendDirectMessage({
+	client,
+	userId,
+	text,
+}: {
+	client: Client;
+	userId: string;
+	text: string;
+}) {
 	const user = await client.users.fetch(userId);
 	const posts = new Map<Message, string>();
 	for (const chunk of splitText(text, SAFE_LIMIT)) {
@@ -301,22 +309,37 @@ function findSplitPoint(text: string, limit: number): number {
 	const isOutsideFence = (index: number) =>
 		!fenceRanges.some(([start, end]) => index > start && index < end);
 
-	const paragraphBreak = findLastBreak(text, '\n\n', limit, isOutsideFence);
+	const paragraphBreak = findLastBreak({
+		text,
+		separator: '\n\n',
+		limit,
+		isAllowed: isOutsideFence,
+	});
 	if (paragraphBreak > minimum) return paragraphBreak;
 
-	const lineBreak = findLastBreak(text, '\n', limit, isOutsideFence);
+	const lineBreak = findLastBreak({
+		text,
+		separator: '\n',
+		limit,
+		isAllowed: isOutsideFence,
+	});
 	if (lineBreak > minimum) return lineBreak;
 
 	const anyLineBreak = text.lastIndexOf('\n', limit);
 	return anyLineBreak > minimum ? anyLineBreak : limit;
 }
 
-function findLastBreak(
-	text: string,
-	separator: string,
-	limit: number,
-	isAllowed: (index: number) => boolean,
-): number {
+function findLastBreak({
+	text,
+	separator,
+	limit,
+	isAllowed,
+}: {
+	text: string;
+	separator: string;
+	limit: number;
+	isAllowed: (index: number) => boolean;
+}): number {
 	let index = text.lastIndexOf(separator, limit - separator.length);
 	while (index > 0 && !isAllowed(index)) {
 		index = text.lastIndexOf(separator, index - 1);

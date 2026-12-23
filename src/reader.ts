@@ -82,7 +82,7 @@ setInterval(
 createServer((request, response) => {
 	handle(request, response).catch((error) => {
 		logger.error({ err: error }, 'Reader request failed');
-		respond(response, 500, { error: 'Reader failed' });
+		respond({ response, status: 500, body: { error: 'Reader failed' } });
 	});
 }).listen(READER_PORT, () => {
 	logger.info({ port: READER_PORT }, 'Reader listening');
@@ -90,21 +90,29 @@ createServer((request, response) => {
 
 async function handle(request: IncomingMessage, response: ServerResponse) {
 	if (request.method === 'GET' && request.url === '/healthz') {
-		respond(response, 200, { ok: true });
+		respond({ response, status: 200, body: { ok: true } });
 		return;
 	}
 	if (request.method === 'POST' && request.url === '/ask') {
 		const { question, conversation } = JSON.parse(await readBody(request));
 		if (typeof question !== 'string' || !question.trim()) {
-			respond(response, 400, { error: 'question is required' });
+			respond({
+				response,
+				status: 400,
+				body: { error: 'question is required' },
+			});
 			return;
 		}
 		if (!isConversationKey(conversation)) {
-			respond(response, 400, { error: 'invalid conversation' });
+			respond({
+				response,
+				status: 400,
+				body: { error: 'invalid conversation' },
+			});
 			return;
 		}
 		const answer = await enqueue(() => sessions.answer(question, conversation));
-		respond(response, 200, { answer });
+		respond({ response, status: 200, body: { answer } });
 		return;
 	}
 	if (
@@ -112,25 +120,33 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
 		request.url === '/upload' &&
 		READER_UPLOAD_KEYS.size > 0
 	) {
-		respond(response, await storeUpload(request), {});
+		respond({ response, status: await storeUpload(request), body: {} });
 		return;
 	}
 	if (request.method === 'POST' && request.url === '/callback') {
 		const { params, conversation } = JSON.parse(await readBody(request));
 		if (!isConversationKey(conversation)) {
-			respond(response, 400, { error: 'invalid conversation' });
+			respond({
+				response,
+				status: 400,
+				body: { error: 'invalid conversation' },
+			});
 			return;
 		}
 		if (!(await claimPendingCallback(params?.state))) {
-			respond(response, 404, { error: 'No pending callback' });
+			respond({
+				response,
+				status: 404,
+				body: { error: 'No pending callback' },
+			});
 			return;
 		}
 		const question = `Your redirect came back to ${READER_CALLBACK_URL} with these query parameters: ${JSON.stringify(params)}. The server already verified the state and deleted ${PENDING_CALLBACK_PATH}, so don't check it again. Finish the flow you started and confirm the result.`;
 		const answer = await enqueue(() => sessions.answer(question, conversation));
-		respond(response, 200, { answer });
+		respond({ response, status: 200, body: { answer } });
 		return;
 	}
-	respond(response, 404, { error: 'Not found' });
+	respond({ response, status: 404, body: { error: 'Not found' } });
 }
 
 // Public through the webhook server, so only a fresh, single-use token signed
@@ -297,7 +313,15 @@ async function readBody(request: IncomingMessage): Promise<string> {
 	return body;
 }
 
-function respond(response: ServerResponse, status: number, body: unknown) {
+function respond({
+	response,
+	status,
+	body,
+}: {
+	response: ServerResponse;
+	status: number;
+	body: unknown;
+}) {
 	if (response.headersSent) return;
 	response.writeHead(status, { 'content-type': 'application/json' });
 	response.end(JSON.stringify(body));

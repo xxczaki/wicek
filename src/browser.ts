@@ -54,7 +54,8 @@ setInterval(closeIdleSessions, SESSION_SWEEP_INTERVAL_MS).unref();
 createServer((request, response) => {
 	handle(request, response).catch((error) => {
 		logger.error({ err: error }, 'Browser MCP request failed');
-		if (!response.headersSent) respond(response, 500, 'Browser MCP failed');
+		if (!response.headersSent)
+			respond({ response, status: 500, text: 'Browser MCP failed' });
 	});
 }).listen(BROWSER_MCP_PORT, () => {
 	logger.info({ port: BROWSER_MCP_PORT }, 'Browser MCP listening');
@@ -63,7 +64,7 @@ createServer((request, response) => {
 async function handle(request: IncomingMessage, response: ServerResponse) {
 	const path = new URL(request.url ?? '/', 'http://localhost').pathname;
 	if (request.method === 'GET' && path === '/healthz') {
-		return respond(response, 200, 'ok');
+		return respond({ response, status: 200, text: 'ok' });
 	}
 	if (request.method === 'GET' && path === '/downloads') {
 		response.writeHead(200, { 'content-type': 'application/json' });
@@ -77,9 +78,10 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
 	}
 	if (request.method === 'POST' && path === '/cleanup') {
 		await closePages(BROWSER_DEBUG_URL);
-		return respond(response, 200, 'ok');
+		return respond({ response, status: 200, text: 'ok' });
 	}
-	if (path !== '/mcp') return respond(response, 404, 'Not found');
+	if (path !== '/mcp')
+		return respond({ response, status: 404, text: 'Not found' });
 
 	const sessionId = request.headers['mcp-session-id'];
 	const existing =
@@ -88,9 +90,14 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
 		existing.lastUsedAt = Date.now();
 		return existing.transport.handleRequest(request, response);
 	}
-	if (sessionId) return respond(response, 404, 'Unknown session');
+	if (sessionId)
+		return respond({ response, status: 404, text: 'Unknown session' });
 	if (request.method !== 'POST') {
-		return respond(response, 405, 'Start a session with a POST');
+		return respond({
+			response,
+			status: 405,
+			text: 'Start a session with a POST',
+		});
 	}
 	if (sessions.size >= MAX_SESSIONS) await closeLeastRecentSession();
 
@@ -163,7 +170,8 @@ async function openSession(): Promise<StreamableHTTPServerTransport> {
 
 async function sendDownload(name: string, response: ServerResponse) {
 	const filePath = await findDownload(DOWNLOADS_DIR, name);
-	if (!filePath) return respond(response, 404, 'No such download');
+	if (!filePath)
+		return respond({ response, status: 404, text: 'No such download' });
 	response.writeHead(200, { 'content-type': 'application/octet-stream' });
 	createReadStream(filePath)
 		.on('error', () => response.destroy())
@@ -192,7 +200,15 @@ function cleanEnv(): Record<string, string> {
 	);
 }
 
-function respond(response: ServerResponse, status: number, text: string) {
+function respond({
+	response,
+	status,
+	text,
+}: {
+	response: ServerResponse;
+	status: number;
+	text: string;
+}) {
 	response.writeHead(status, { 'content-type': 'text/plain' });
 	response.end(text);
 }

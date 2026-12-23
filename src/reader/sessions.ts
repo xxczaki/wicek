@@ -37,12 +37,12 @@ export class ReaderSessions {
 
 		const resume = this.#sessions.get(conversation)?.sessionId;
 		try {
-			return (await this.#runAndRemember(question, conversation, resume))
+			return (await this.#runAndRemember({ question, conversation, resume }))
 				.answer;
 		} catch (error) {
 			if (!resume || !STALE_SESSION_REGEX.test(String(error))) throw error;
 			this.#sessions.delete(conversation);
-			return (await this.#runAndRemember(question, conversation)).answer;
+			return (await this.#runAndRemember({ question, conversation })).answer;
 		}
 	}
 
@@ -59,11 +59,15 @@ export class ReaderSessions {
 		}
 	}
 
-	async #runAndRemember(
-		question: string,
-		conversation: string,
-		resume?: string,
-	): Promise<ReaderRun> {
+	async #runAndRemember({
+		question,
+		conversation,
+		resume,
+	}: {
+		question: string;
+		conversation: string;
+		resume?: string;
+	}): Promise<ReaderRun> {
 		try {
 			const run = await this.#options.run(question, { resume, persist: true });
 			this.#remember(conversation, run.sessionId);

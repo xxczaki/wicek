@@ -78,12 +78,12 @@ export async function resumeInterruptedRun(client: Client) {
 	}
 
 	logger.info({ channelId: run.channelId }, 'Resuming interrupted run');
-	await runAgent(
-		buildResumePrompt(run.pendingMessages),
-		channel as SendableChannels,
-		run.userId,
-		run.resumeCount + 1,
-	);
+	await runAgent({
+		prompt: buildResumePrompt(run.pendingMessages),
+		channel: channel as SendableChannels,
+		userId: run.userId,
+		resumeCount: run.resumeCount + 1,
+	});
 }
 
 export function contextKey(
@@ -95,12 +95,17 @@ export function contextKey(
 	return `channel:${channel.id}`;
 }
 
-async function runAgent(
-	prompt: string,
-	channel: SendableChannels,
-	userId: string,
+async function runAgent({
+	prompt,
+	channel,
+	userId,
 	resumeCount = 0,
-) {
+}: {
+	prompt: string;
+	channel: SendableChannels;
+	userId: string;
+	resumeCount?: number;
+}) {
 	const key = contextKey(channel, userId);
 	if (inboxes.get(key)?.push(prompt)) {
 		logger.info({ key }, 'Steered running agent');
@@ -146,11 +151,11 @@ async function runAgent(
 			key,
 		);
 
-		const { sessionId } = await streamToDiscord(
+		const { sessionId } = await streamToDiscord({
 			events,
 			channel,
-			controller.signal,
-		);
+			signal: controller.signal,
+		});
 
 		if (sessionId) {
 			setSession(key, sessionId);
@@ -171,7 +176,7 @@ async function runAgent(
 
 	const undelivered = inbox.takePending();
 	if (undelivered.length > 0 && !controller.signal.aborted) {
-		await runAgent(undelivered.join('\n\n'), channel, userId);
+		await runAgent({ prompt: undelivered.join('\n\n'), channel, userId });
 	}
 }
 
@@ -194,12 +199,16 @@ export async function handleAskInteraction(
 		});
 
 		await interaction.editReply(`Continuing in ${thread}`);
-		await runAgent(prompt, thread, interaction.user.id);
+		await runAgent({ prompt, channel: thread, userId: interaction.user.id });
 		return;
 	}
 
 	await interaction.deleteReply();
-	await runAgent(prompt, channel as SendableChannels, interaction.user.id);
+	await runAgent({
+		prompt,
+		channel: channel as SendableChannels,
+		userId: interaction.user.id,
+	});
 }
 
 export async function handleAskMessage(message: Message, prompt: string) {
@@ -217,15 +226,19 @@ export async function handleAskMessage(message: Message, prompt: string) {
 			autoArchiveDuration: 60,
 			startMessage: message,
 		});
-		await runAgent(fullPrompt, thread, message.author.id);
+		await runAgent({
+			prompt: fullPrompt,
+			channel: thread,
+			userId: message.author.id,
+		});
 		return;
 	}
 
-	await runAgent(
-		fullPrompt,
-		message.channel as SendableChannels,
-		message.author.id,
-	);
+	await runAgent({
+		prompt: fullPrompt,
+		channel: message.channel as SendableChannels,
+		userId: message.author.id,
+	});
 }
 
 function buildResumePrompt(pendingMessages: string[]): string {

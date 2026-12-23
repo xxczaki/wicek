@@ -35,11 +35,15 @@ function loadCronConfig(configPath: string): CronJobDef[] {
 	}
 }
 
-export async function executeJob(
-	job: JobDef,
-	client: Client,
-	agent: typeof streamAgent = streamAgent,
-) {
+export async function executeJob({
+	job,
+	client,
+	agent = streamAgent,
+}: {
+	job: JobDef;
+	client: Client;
+	agent?: typeof streamAgent;
+}) {
 	logger.info({ name: job.name }, 'Executing job');
 
 	const controller = new AbortController();
@@ -90,11 +94,11 @@ export async function executeJob(
 	if (failure) logger.error({ name: job.name, reason: failure }, 'Job failed');
 
 	try {
-		await sendDirectMessage(
+		await sendDirectMessage({
 			client,
-			job.targetUserId,
-			failure ? describeFailure(job, failure) : text,
-		);
+			userId: job.targetUserId,
+			text: failure ? describeFailure(job, failure) : text,
+		});
 		logger.info({ name: job.name, failed: Boolean(failure) }, 'Job delivered');
 	} catch (error) {
 		logger.error({ error, name: job.name }, 'Job delivery failed');
@@ -128,7 +132,7 @@ export function initCronScheduler(client: Client, configPath?: string) {
 		const task = schedule(
 			job.schedule,
 			() => {
-				executeJob(job, client).catch((error) => {
+				executeJob({ job, client }).catch((error) => {
 					logger.error({ error, name: job.name }, 'Cron execution error');
 				});
 			},

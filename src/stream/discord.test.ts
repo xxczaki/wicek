@@ -50,8 +50,8 @@ async function* events(...items: AgentEvent[]): AsyncGenerator<AgentEvent> {
 
 test('emits simple text and captures sessionId from result', async () => {
 	const { channel, sent } = createMockChannel();
-	const result = await streamToDiscord(
-		events(
+	const result = await streamToDiscord({
+		events: events(
 			{ type: 'text', content: 'hello world' },
 			{
 				type: 'result',
@@ -62,7 +62,7 @@ test('emits simple text and captures sessionId from result', async () => {
 			},
 		),
 		channel,
-	);
+	});
 	assert.equal(result.sessionId, 's1');
 	assert.equal(sent.send.length, 1);
 	assert.equal(sent.send[0], 'hello world');
@@ -70,13 +70,13 @@ test('emits simple text and captures sessionId from result', async () => {
 
 test('suppresses link embeds on sent messages', async () => {
 	const { channel, sent } = createMockChannel();
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'text', content: 'see https://github.com/xxczaki/wicek/pull/1' },
 			{ type: 'result', sessionId: 's1', cost: 0, turns: 1, text: '' },
 		),
 		channel,
-	);
+	});
 	assert.equal(sent.send.length, 1);
 	assert.equal(sent.flags[0], MessageFlags.SuppressEmbeds);
 });
@@ -84,13 +84,13 @@ test('suppresses link embeds on sent messages', async () => {
 test('splits text that exceeds safe limit across messages', async () => {
 	const { channel, sent } = createMockChannel();
 	const huge = `${'x'.repeat(1800)}\n${'y'.repeat(500)}`;
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'text', content: huge },
 			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text: huge },
 		),
 		channel,
-	);
+	});
 	assert.ok(
 		sent.send.length >= 2,
 		`expected multiple messages, got ${sent.send.length}`,
@@ -103,8 +103,8 @@ test('splits text that exceeds safe limit across messages', async () => {
 test('thinking is not rendered to Discord', async () => {
 	const { channel, sent } = createMockChannel();
 	const longThinking = 'thought line\n'.repeat(300);
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'thinking', content: longThinking },
 			{ type: 'text', content: 'final answer' },
 			{
@@ -116,7 +116,7 @@ test('thinking is not rendered to Discord', async () => {
 			},
 		),
 		channel,
-	);
+	});
 	const allMessages = [...sent.send, ...sent.edits];
 	for (const msg of allMessages) {
 		assert.ok(
@@ -129,7 +129,10 @@ test('thinking is not rendered to Discord', async () => {
 
 test('reports error when stream ends without result', async () => {
 	const { channel, sent } = createMockChannel();
-	await streamToDiscord(events({ type: 'text', content: 'partial' }), channel);
+	await streamToDiscord({
+		events: events({ type: 'text', content: 'partial' }),
+		channel,
+	});
 	const errorMessages = sent.send.filter((m) => m.includes('terminated'));
 	assert.equal(errorMessages.length, 1);
 });
@@ -138,25 +141,25 @@ test('stays silent when stream ends without result but was aborted', async () =>
 	const { channel, sent } = createMockChannel();
 	const controller = new AbortController();
 	controller.abort();
-	await streamToDiscord(
-		events({ type: 'text', content: 'partial' }),
+	await streamToDiscord({
+		events: events({ type: 'text', content: 'partial' }),
 		channel,
-		controller.signal,
-	);
+		signal: controller.signal,
+	});
 	const errorMessages = sent.send.filter((m) => m.includes('terminated'));
 	assert.equal(errorMessages.length, 0);
 });
 
 test('tool_start after text always lands on a fresh line', async () => {
 	const { channel, sent } = createMockChannel();
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'text', content: 'Let me check the repos first.' },
 			{ type: 'tool_start', name: 'Bash', input: 'gh api repos/foo/bar' },
 			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text: '' },
 		),
 		channel,
-	);
+	});
 	const final = [...sent.send, ...sent.edits].at(-1) ?? '';
 	assert.ok(
 		!/[^\n]-# /.test(final),
@@ -174,8 +177,8 @@ test('tool_start after text always lands on a fresh line', async () => {
 
 test('consecutive text events stream without inserted newlines', async () => {
 	const { channel, sent } = createMockChannel();
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'text', content: 'Hello ' },
 			{ type: 'text', content: 'world' },
 			{
@@ -187,20 +190,20 @@ test('consecutive text events stream without inserted newlines', async () => {
 			},
 		),
 		channel,
-	);
+	});
 	const final = [...sent.send, ...sent.edits].at(-1) ?? '';
 	assert.equal(final, 'Hello world');
 });
 
 test('tool lines use small-text prefix, not blockquote', async () => {
 	const { channel, sent } = createMockChannel();
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'tool_start', name: 'Read', input: '/tmp/x.txt' },
 			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text: '' },
 		),
 		channel,
-	);
+	});
 	const final = [...sent.send, ...sent.edits].at(-1) ?? '';
 	assert.ok(
 		final.startsWith('-# '),
@@ -212,13 +215,13 @@ test('tool lines use small-text prefix, not blockquote', async () => {
 test('tool input is not shown on the happy path (compact name only)', async () => {
 	const { channel, sent } = createMockChannel();
 	const longInput = 'a'.repeat(500);
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'tool_start', name: 'Bash', input: longInput },
 			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text: '' },
 		),
 		channel,
-	);
+	});
 	const final = [...sent.send, ...sent.edits].at(-1) ?? '';
 	assert.ok(
 		!final.includes('aaaa'),
@@ -232,13 +235,13 @@ test('tool input is not shown on the happy path (compact name only)', async () =
 
 test('Skill renders as the skill name', async () => {
 	const { channel, sent } = createMockChannel();
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'tool_start', name: 'Skill', input: 'apple-calendar' },
 			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text: '' },
 		),
 		channel,
-	);
+	});
 	const final = [...sent.send, ...sent.edits].at(-1) ?? '';
 	assert.ok(
 		final.includes('-# Used skill: apple-calendar'),
@@ -248,8 +251,8 @@ test('Skill renders as the skill name', async () => {
 
 test('mcp tool names are prettified', async () => {
 	const { channel, sent } = createMockChannel();
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{
 				type: 'tool_start',
 				name: 'mcp__home-assistant__HassTurnOff',
@@ -258,7 +261,7 @@ test('mcp tool names are prettified', async () => {
 			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text: '' },
 		),
 		channel,
-	);
+	});
 	const final = [...sent.send, ...sent.edits].at(-1) ?? '';
 	assert.ok(
 		final.includes('-# Used home-assistant · HassTurnOff'),
@@ -268,28 +271,28 @@ test('mcp tool names are prettified', async () => {
 
 test('thinking before text is dropped, leaving just the answer', async () => {
 	const { channel, sent } = createMockChannel();
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'thinking', content: 'pondering' },
 			{ type: 'text', content: 'answer' },
 			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text: 'answer' },
 		),
 		channel,
-	);
+	});
 	const final = [...sent.send, ...sent.edits].at(-1) ?? '';
 	assert.equal(final, 'answer');
 });
 
 test('error event is reported and stops the stream', async () => {
 	const { channel, sent } = createMockChannel();
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'text', content: 'before' },
 			{ type: 'error', message: 'boom' },
 			{ type: 'text', content: 'after' },
 		),
 		channel,
-	);
+	});
 	const errorMessage = sent.send.find((m) => m.includes('**Error:**'));
 	assert.ok(errorMessage);
 	assert.ok(errorMessage.includes('boom'));
@@ -297,13 +300,13 @@ test('error event is reported and stops the stream', async () => {
 
 test('error includes the recent tool trail with full input', async () => {
 	const { channel, sent } = createMockChannel();
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'tool_start', name: 'Bash', input: 'gh api repos/foo/bar' },
 			{ type: 'error', message: 'boom' },
 		),
 		channel,
-	);
+	});
 	const errorMessage = sent.send.find((m) => m.includes('**Error:**'));
 	assert.ok(errorMessage);
 	assert.ok(
@@ -332,13 +335,13 @@ test('attaches a mentioned file to the message that mentions it', async () => {
 		}),
 	} as unknown as SendableChannels;
 
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'text', content: `Flight status: ${screenshot}` },
 			{ type: 'result', sessionId: 's1', cost: 0, turns: 1, text: '' },
 		),
 		channel,
-	);
+	});
 
 	assert.equal(attachedFiles.length, 1);
 	assert.equal(attachedFiles[0].length, 1);
@@ -353,8 +356,8 @@ test('posts reader answers as a private embed and ends the turn cleanly', async 
 		},
 	} as unknown as SendableChannels;
 
-	const result = await streamToDiscord(
-		events(
+	const result = await streamToDiscord({
+		events: events(
 			{ type: 'tool_start', name: 'mcp__readers__ask_reader', input: '' },
 			{
 				type: 'reader_answer',
@@ -364,7 +367,7 @@ test('posts reader answers as a private embed and ends the turn cleanly', async 
 			{ type: 'result', sessionId: 's1', cost: 0, turns: 1, text: '' },
 		),
 		channel,
-	);
+	});
 
 	const embeds = payloads.flatMap((payload) => payload.embeds ?? []);
 	assert.equal(embeds.length, 1);
@@ -389,8 +392,8 @@ test('interleaved tools share one counter and show the latest action', async () 
 		name,
 		input: '',
 	});
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			tool('mcp__mail__search_messages'),
 			tool('mcp__mail__search_messages'),
 			tool('mcp__mail__search_messages'),
@@ -400,7 +403,7 @@ test('interleaved tools share one counter and show the latest action', async () 
 			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text: '' },
 		),
 		channel,
-	);
+	});
 	assert.equal(sent.send.length, 1);
 	assert.equal(
 		sent.edits.at(-1),
@@ -410,8 +413,8 @@ test('interleaved tools share one counter and show the latest action', async () 
 
 test('a tool line counts up in the new message after a split', async () => {
 	const { channel, sent } = createMockChannel();
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'tool_start', name: 'Read', input: '' },
 			{ type: 'text', content: `${'x'.repeat(1000)}\n${'y'.repeat(880)}` },
 			{ type: 'tool_start', name: 'Read', input: '' },
@@ -420,7 +423,7 @@ test('a tool line counts up in the new message after a split', async () => {
 			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text: '' },
 		),
 		channel,
-	);
+	});
 	for (const message of [...sent.send, ...sent.edits]) {
 		assert.ok(message.length <= 2000, `message length ${message.length}`);
 	}
@@ -431,41 +434,41 @@ test('a tool line counts up in the new message after a split', async () => {
 
 test('a steering message starts a new Discord message', async () => {
 	const { channel, sent } = createMockChannel();
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'text', content: 'Checking mail' },
 			{ type: 'user_message' },
 			{ type: 'text', content: 'Switching to banking' },
 			{ type: 'result', sessionId: 's', cost: 0, turns: 2, text: '' },
 		),
 		channel,
-	);
+	});
 	assert.deepEqual(sent.send, ['Checking mail', 'Switching to banking']);
 });
 
 test('empty quote lines render as blank lines instead of a literal >', async () => {
 	const { channel, sent } = createMockChannel();
 	const draft = '> Hi Anna,\n>\n> here is the file.\n> \n> Thanks';
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'text', content: draft },
 			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text: draft },
 		),
 		channel,
-	);
+	});
 	assert.equal(sent.send[0], '> Hi Anna,\n\n> here is the file.\n\n> Thanks');
 });
 
 test('empty quote lines inside code blocks are left alone', async () => {
 	const { channel, sent } = createMockChannel();
 	const code = '```\n>\n```';
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'text', content: code },
 			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text: code },
 		),
 		channel,
-	);
+	});
 	assert.equal(sent.send[0], code);
 });
 
@@ -476,13 +479,13 @@ test('long text splits at a paragraph break, not inside a quote', async () => {
 		'\n',
 	);
 	const text = `${intro}\n\n${quote}`;
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'text', content: text },
 			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text },
 		),
 		channel,
-	);
+	});
 	assert.deepEqual(sent.send, [intro, quote]);
 });
 
@@ -491,12 +494,12 @@ test('long text does not split inside a code block', async () => {
 	const intro = 'a'.repeat(1000);
 	const code = `\`\`\`\n${Array.from({ length: 10 }, () => 'c'.repeat(90)).join('\n')}\n\`\`\``;
 	const text = `${intro}\n${code}`;
-	await streamToDiscord(
-		events(
+	await streamToDiscord({
+		events: events(
 			{ type: 'text', content: text },
 			{ type: 'result', sessionId: 's', cost: 0, turns: 1, text },
 		),
 		channel,
-	);
+	});
 	assert.deepEqual(sent.send, [intro, code]);
 });

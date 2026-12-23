@@ -46,11 +46,11 @@ export interface Trip {
 
 export interface TransitApi {
 	stop(stopId: string): Promise<Stop>;
-	departures(
-		stopId: string,
-		when: Date,
-		durationMinutes: number,
-	): Promise<Departure[]>;
+	departures(options: {
+		stopId: string;
+		when: Date;
+		durationMinutes: number;
+	}): Promise<Departure[]>;
 	trip(tripId: string): Promise<Trip>;
 }
 
@@ -58,7 +58,7 @@ export const bvgApi: TransitApi = {
 	stop(stopId) {
 		return getJson<Stop>(`/stops/${encodeURIComponent(stopId)}`);
 	},
-	async departures(stopId, when, durationMinutes) {
+	async departures({ stopId, when, durationMinutes }) {
 		const params = new URLSearchParams({
 			when: when.toISOString(),
 			duration: String(durationMinutes),

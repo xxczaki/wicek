@@ -16,7 +16,11 @@ import {
 
 const tasks: ScheduledTask[] = [];
 
-export interface CommuteCheckDeps {
+interface CommuteCheckOptions {
+	trip: CommuteTrip;
+	config: CommuteConfig;
+	client: Client;
+	ownerId: string;
 	api?: TransitApi;
 	agent?: typeof streamAgent;
 	now?: () => Date;
@@ -34,7 +38,7 @@ export function initCommuteChecks(client: Client, configPath?: string) {
 		const task = schedule(
 			trip.schedule,
 			() => {
-				runCommuteCheck(trip, config, client, ownerId).catch((error) => {
+				runCommuteCheck({ trip, config, client, ownerId }).catch((error) => {
 					logger.error({ error, trip: trip.name }, 'Commute check error');
 				});
 			},
@@ -55,33 +59,36 @@ export function stopCommuteChecks() {
 	tasks.length = 0;
 }
 
-export async function runCommuteCheck(
-	trip: CommuteTrip,
-	config: CommuteConfig,
-	client: Client,
-	ownerId: string,
-	{
-		api = bvgApi,
-		agent = runWithoutMcp,
-		now = () => new Date(),
-	}: CommuteCheckDeps = {},
-) {
+export async function runCommuteCheck({
+	trip,
+	config,
+	client,
+	ownerId,
+	api = bvgApi,
+	agent = runWithoutMcp,
+	now = () => new Date(),
+}: CommuteCheckOptions) {
 	const windowStart = now();
 	let reports: LegReport[];
 	try {
 		reports = [];
 		for (const leg of trip.legs) {
 			reports.push(
-				await checkLeg(api, leg, windowStart, trip.departWithinMinutes),
+				await checkLeg({
+					api,
+					leg,
+					windowStart,
+					windowMinutes: trip.departWithinMinutes,
+				}),
 			);
 		}
 	} catch (error) {
 		logger.error({ error, trip: trip.name }, 'Commute check failed');
-		await sendDirectMessage(
+		await sendDirectMessage({
 			client,
-			ownerId,
-			`⚠️ Couldn't check the "${trip.name}" commute – the BVG API is unreachable.`,
-		);
+			userId: ownerId,
+			text: `⚠️ Couldn't check the "${trip.name}" commute – the BVG API is unreachable.`,
+		});
 		return;
 	}
 
@@ -92,22 +99,26 @@ export async function runCommuteCheck(
 	);
 	if (affected.length === 0) return;
 
-	await executeJob(
-		{
+	await executeJob({
+		job: {
 			name: `commute-${trip.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-			prompt: buildCommutePrompt(trip, reports, config),
+			prompt: buildCommutePrompt({ trip, reports, config }),
 			targetUserId: ownerId,
 		},
 		client,
 		agent,
-	);
+	});
 }
 
-export function buildCommutePrompt(
-	trip: CommuteTrip,
-	reports: LegReport[],
-	config: CommuteConfig,
-): string {
+export function buildCommutePrompt({
+	trip,
+	reports,
+	config,
+}: {
+	trip: CommuteTrip;
+	reports: LegReport[];
+	config: CommuteConfig;
+}): string {
 	const formatTime = new Intl.DateTimeFormat('en-GB', {
 		hour: '2-digit',
 		minute: '2-digit',

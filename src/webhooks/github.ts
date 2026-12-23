@@ -32,11 +32,15 @@ export interface GithubFailure {
 	line: string;
 }
 
-export function verifyGithubSignature(
-	secret: string,
-	body: Buffer,
-	signature: string | undefined,
-): boolean {
+export function verifyGithubSignature({
+	secret,
+	body,
+	signature,
+}: {
+	secret: string;
+	body: Buffer;
+	signature: string | undefined;
+}): boolean {
 	if (!signature?.startsWith(SIGNATURE_PREFIX)) return false;
 	const expected = createHmac('sha256', secret).update(body).digest();
 	const received = Buffer.from(signature.slice(SIGNATURE_PREFIX.length), 'hex');

@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import {
+	generateKeyPairSync,
+	type KeyObject,
+	randomUUID,
+	sign,
+} from 'node:crypto';
 import { test } from 'node:test';
 import {
 	bodyHash,
@@ -41,24 +46,34 @@ test('rejects a token whose body hash does not match', () => {
 
 test('rejects expired and long-lived tokens', () => {
 	assert.deepEqual(
-		check(createToken({ iat: NOW_SECONDS - 200, exp: NOW_SECONDS - 100 })),
+		check(
+			createToken({
+				overrides: { iat: NOW_SECONDS - 200, exp: NOW_SECONDS - 100 },
+			}),
+		),
 		{
 			ok: false,
 			reason: 'expired',
 		},
 	);
-	assert.deepEqual(check(createToken({ exp: NOW_SECONDS + 3600 })), {
-		ok: false,
-		reason: 'lifetime too long',
-	});
+	assert.deepEqual(
+		check(createToken({ overrides: { exp: NOW_SECONDS + 3600 } })),
+		{
+			ok: false,
+			reason: 'lifetime too long',
+		},
+	);
 });
 
 test('rejects tokens from unknown devices and tampered signatures', () => {
 	const otherKey = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-	assert.deepEqual(check(createToken({}, otherKey.privateKey)), {
-		ok: false,
-		reason: 'bad signature',
-	});
+	assert.deepEqual(
+		check(createToken({ overrides: {}, privateKey: otherKey.privateKey })),
+		{
+			ok: false,
+			reason: 'bad signature',
+		},
+	);
 
 	const [header, , signature] = createToken().split('.');
 	const tamperedClaims = Buffer.from(
@@ -69,17 +84,29 @@ test('rejects tokens from unknown devices and tampered signatures', () => {
 		reason: 'bad signature',
 	});
 
-	assert.deepEqual(check(createToken({}, deviceKey.privateKey, 'unknown')), {
-		ok: false,
-		reason: 'unknown device key',
-	});
+	assert.deepEqual(
+		check(
+			createToken({
+				overrides: {},
+				privateKey: deviceKey.privateKey,
+				keyId: 'unknown',
+			}),
+		),
+		{
+			ok: false,
+			reason: 'unknown device key',
+		},
+	);
 });
 
 test('rejects a token meant for another reader', () => {
-	assert.deepEqual(check(createToken({ aud: 'wicek-reader-bank' })), {
-		ok: false,
-		reason: 'wrong audience',
-	});
+	assert.deepEqual(
+		check(createToken({ overrides: { aud: 'wicek-reader-bank' } })),
+		{
+			ok: false,
+			reason: 'wrong audience',
+		},
+	);
 });
 
 test('rejects missing and non-bearer authorization', () => {
@@ -112,11 +139,15 @@ function claimsFor(overrides: Record<string, unknown> = {}) {
 	};
 }
 
-function createToken(
-	overrides: Record<string, unknown> = {},
+function createToken({
+	overrides = {},
 	privateKey = deviceKey.privateKey,
 	keyId = deviceKeyId(publicKeyDer),
-) {
+}: {
+	overrides?: Record<string, unknown>;
+	privateKey?: KeyObject;
+	keyId?: string;
+} = {}) {
 	const encode = (value: unknown) =>
 		Buffer.from(JSON.stringify(value)).toString('base64url');
 	const signingInput = `${encode({ alg: 'ES256', typ: 'JWT', kid: keyId })}.${encode(claimsFor(overrides))}`;

@@ -61,7 +61,7 @@ export function startWebhookServer(client: Client): Server {
 				targetUserId: ownerId,
 			};
 			runQueue = runQueue
-				.then(() => executeJob(job, client, runWithoutMcp))
+				.then(() => executeJob({ job, client, agent: runWithoutMcp }))
 				.catch((error) => logger.error({ error, topic }, 'Webhook run failed'));
 		},
 		windowMs: BATCH_WINDOW_MS,
@@ -74,37 +74,52 @@ export function startWebhookServer(client: Client): Server {
 		string,
 		(request: IncomingMessage, body: Buffer) => number
 	> = {
-		'/hooks/github': (request, body) => handleGithub(batcher, request, body),
+		'/hooks/github': (request, body) =>
+			handleGithub({ batcher, request, body }),
 		'/hooks/grafana': (request, body) =>
-			handleGrafana(batcher, request, body, (text) =>
-				sendDirectMessage(client, ownerId, text).catch((error) =>
-					logger.error({ error }, 'Failed to send alert follow-up'),
-				),
-			),
+			handleGrafana({
+				batcher,
+				request,
+				body,
+				followUp: (text) =>
+					sendDirectMessage({ client, userId: ownerId, text }).catch((error) =>
+						logger.error({ error }, 'Failed to send alert follow-up'),
+					),
+			}),
 	};
 
 	const server = createServer((request, response) => {
 		const readerName = readerCallbackName(request);
 		if (readerName) {
-			handleReaderCallback(readerName, request, response, async (answer) =>
-				sendReaderAnswer(
-					await conversationTarget(client, answer.conversation, ownerId),
-					answer,
-				),
-			);
+			handleReaderCallback({
+				readerName,
+				request,
+				response,
+				deliver: async (answer) =>
+					sendReaderAnswer(
+						await conversationTarget({
+							client,
+							conversation: answer.conversation,
+							ownerId,
+						}),
+						answer,
+					),
+			});
 			return;
 		}
 
 		const uploadReaderName = readerUploadName(request);
 		if (uploadReaderName) {
-			forwardUpload(uploadReaderName, request, response).catch((error) => {
-				logger.error({ error, reader: uploadReaderName }, 'Upload failed');
-				if (!response.headersSent) respond(response, 502);
-			});
+			forwardUpload({ readerName: uploadReaderName, request, response }).catch(
+				(error) => {
+					logger.error({ error, reader: uploadReaderName }, 'Upload failed');
+					if (!response.headersSent) respond(response, 502);
+				},
+			);
 			return;
 		}
 
-		route(routes, request, response).catch((error) => {
+		route({ routes, request, response }).catch((error) => {
 			logger.error({ error, url: request.url }, 'Webhook request failed');
 			if (!response.headersSent) respond(response, 500);
 		});
@@ -114,11 +129,15 @@ export function startWebhookServer(client: Client): Server {
 	return server;
 }
 
-async function conversationTarget(
-	client: Client,
-	conversation: string | undefined,
-	ownerId: string,
-): Promise<MessageTarget> {
+async function conversationTarget({
+	client,
+	conversation,
+	ownerId,
+}: {
+	client: Client;
+	conversation: string | undefined;
+	ownerId: string;
+}): Promise<MessageTarget> {
 	const [kind, id] = conversation?.split(':') ?? [];
 	if ((kind === 'thread' || kind === 'channel') && id) {
 		const channel = await client.channels.fetch(id).catch(() => null);
@@ -139,11 +158,15 @@ function readerUploadName(request: IncomingMessage): string | undefined {
 
 // Passes the device's signed upload through untouched: the reader verifies
 // the token, and the data never lands in this container
-async function forwardUpload(
-	readerName: string,
-	request: IncomingMessage,
-	response: ServerResponse,
-) {
+async function forwardUpload({
+	readerName,
+	request,
+	response,
+}: {
+	readerName: string;
+	request: IncomingMessage;
+	response: ServerResponse;
+}) {
 	const reader = findReader(readerName);
 	if (!reader) {
 		respond(response, 404);
@@ -167,11 +190,15 @@ async function forwardUpload(
 	respond(response, readerResponse.status);
 }
 
-async function route(
-	routes: Record<string, (request: IncomingMessage, body: Buffer) => number>,
-	request: IncomingMessage,
-	response: ServerResponse,
-) {
+async function route({
+	routes,
+	request,
+	response,
+}: {
+	routes: Record<string, (request: IncomingMessage, body: Buffer) => number>;
+	request: IncomingMessage;
+	response: ServerResponse;
+}) {
 	const path = new URL(request.url ?? '/', 'http://localhost').pathname;
 
 	if (path === '/healthz' && request.method === 'GET') {
@@ -193,16 +220,20 @@ async function route(
 	respond(response, body ? handler(request, body) : 413);
 }
 
-function handleGithub(
-	batcher: WebhookBatcher,
-	request: IncomingMessage,
-	body: Buffer,
-): number {
+function handleGithub({
+	batcher,
+	request,
+	body,
+}: {
+	batcher: WebhookBatcher;
+	request: IncomingMessage;
+	body: Buffer;
+}): number {
 	const secret = getOptionalEnv('GITHUB_WEBHOOK_SECRET');
 	if (!secret) return 404;
 
 	const signature = header(request, 'x-hub-signature-256');
-	if (!verifyGithubSignature(secret, body, signature)) return 401;
+	if (!verifyGithubSignature({ secret, body, signature })) return 401;
 
 	const payload = parseJson<GithubPayload>(body);
 	if (!payload) return 400;
@@ -211,7 +242,8 @@ function handleGithub(
 	const failure = parseGithubFailure(event, payload);
 	if (
 		failure &&
-		batcher.add('github', failure.key, failure.line) === 'queued'
+		batcher.add({ topic: 'github', key: failure.key, line: failure.line }) ===
+			'queued'
 	) {
 		logger.info(
 			{ event, delivery: header(request, 'x-github-delivery'), ...failure },
@@ -221,12 +253,17 @@ function handleGithub(
 	return 202;
 }
 
-function handleGrafana(
-	batcher: WebhookBatcher,
-	request: IncomingMessage,
-	body: Buffer,
-	followUp: (text: string) => void,
-): number {
+function handleGrafana({
+	batcher,
+	request,
+	body,
+	followUp,
+}: {
+	batcher: WebhookBatcher;
+	request: IncomingMessage;
+	body: Buffer;
+	followUp: (text: string) => void;
+}): number {
 	const token = getOptionalEnv('GRAFANA_WEBHOOK_TOKEN');
 	if (!token) return 404;
 
@@ -240,11 +277,11 @@ function handleGrafana(
 	const { firing, resolved } = partitionAlerts(payload);
 	const followUpLines: string[] = [];
 	for (const alert of firing) {
-		const result = batcher.add(
-			'grafana',
-			alertKey(alert),
-			describeAlert(alert),
-		);
+		const result = batcher.add({
+			topic: 'grafana',
+			key: alertKey(alert),
+			line: describeAlert(alert),
+		});
 		if (result === 'queued') {
 			logger.info({ fingerprint: alert.fingerprint }, 'Queued Grafana alert');
 		}

@@ -141,6 +141,7 @@ Jobs, alerts, and memory passes run in their own sessions and post to the user's
 - Use emojis sparingly – only where they add meaningful context
 - Place helper functions below the main exported function, not above
 - Use static imports in tests. If a module reads env vars at import time, make it read them on first use instead.
+- Use an object argument for functions with three or more parameters.
 
 ## Data Locations
 

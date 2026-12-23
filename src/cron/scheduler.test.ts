@@ -53,15 +53,15 @@ async function* hangingAgent({
 
 test('notifies the target user when the agent reports an auth error', async () => {
 	const { client, sent } = createClient();
-	await executeJob(
+	await executeJob({
 		job,
 		client,
-		agentWith({
+		agent: agentWith({
 			type: 'error',
 			message:
 				'Failed to authenticate. API Error: 401 OAuth access token has been revoked.',
 		}),
-	);
+	});
 
 	assert.equal(sent.length, 1);
 	assert.match(sent[0], /Job `etf-update` failed/);
@@ -70,7 +70,7 @@ test('notifies the target user when the agent reports an auth error', async () =
 
 test('treats an empty agent response as a visible failure', async () => {
 	const { client, sent } = createClient();
-	await executeJob(job, client, agentWith());
+	await executeJob({ job, client, agent: agentWith() });
 
 	assert.equal(sent.length, 1);
 	assert.match(sent[0], /completed without producing a response/);
@@ -78,34 +78,34 @@ test('treats an empty agent response as a visible failure', async () => {
 
 test('delivers a successful scheduled result normally', async () => {
 	const { client, sent } = createClient();
-	await executeJob(
+	await executeJob({
 		job,
 		client,
-		agentWith({
+		agent: agentWith({
 			type: 'result',
 			sessionId: 'session-1',
 			cost: 0,
 			turns: 1,
 			text: 'All good',
 		}),
-	);
+	});
 
 	assert.deepEqual(sent, ['All good']);
 });
 
 test('registers the scheduled session for memory consolidation', async () => {
 	const { client } = createClient();
-	await executeJob(
+	await executeJob({
 		job,
 		client,
-		agentWith({
+		agent: agentWith({
 			type: 'result',
 			sessionId: 'session-2',
 			cost: 0,
 			turns: 1,
 			text: 'Done',
 		}),
-	);
+	});
 
 	assert.equal(getSession('cron:etf-update'), 'session-2');
 });
@@ -113,7 +113,7 @@ test('registers the scheduled session for memory consolidation', async () => {
 test('stops a job that runs too long and tells the user', async () => {
 	mock.timers.enable({ apis: ['setTimeout'] });
 	const { client, sent } = createClient();
-	const run = executeJob(job, client, hangingAgent);
+	const run = executeJob({ job, client, agent: hangingAgent });
 	await new Promise(setImmediate);
 
 	mock.timers.tick(JOB_TIMEOUT_MS);
@@ -126,7 +126,7 @@ test('stops a job that runs too long and tells the user', async () => {
 
 test('stops running jobs on request without reporting a failure', async () => {
 	const { client, sent } = createClient();
-	const run = executeJob(job, client, hangingAgent);
+	const run = executeJob({ job, client, agent: hangingAgent });
 	await new Promise(setImmediate);
 
 	assert.deepEqual(stopRunningJobs(), ['etf-update']);

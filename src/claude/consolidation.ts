@@ -93,7 +93,11 @@ async function notifyOwner(client: Client, summary: string) {
 			.filter(Boolean)
 			.map((line) => `- ${line}`)
 			.join('\n');
-		await sendDirectMessage(client, ownerId, `**Memory updated**\n${bullets}`);
+		await sendDirectMessage({
+			client,
+			userId: ownerId,
+			text: `**Memory updated**\n${bullets}`,
+		});
 		logger.info({ chars: summary.length }, 'Sent consolidation summary');
 	} catch (error) {
 		logger.error({ error, ownerId }, 'Failed to send consolidation summary');

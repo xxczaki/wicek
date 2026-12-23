@@ -62,7 +62,7 @@ const LOGINS_TOOLS = [
 			limit: z.number().int().min(1).max(100).optional(),
 		},
 		({ query, offset, limit }) =>
-			withLogins((logins) => loginPage(logins, query, offset, limit)),
+			withLogins((logins) => loginPage({ logins, query, offset, limit })),
 		READ_ONLY,
 	),
 	tool(
@@ -236,7 +236,17 @@ async function guardAccountAccess(input: HookInput): Promise<HookJSONOutput> {
 
 type Login = { item: string; title: string; domains: string[] };
 
-export function loginPage(logins: Login[], query = '', offset = 0, limit = 25) {
+export function loginPage({
+	logins,
+	query = '',
+	offset = 0,
+	limit = 25,
+}: {
+	logins: Login[];
+	query?: string;
+	offset?: number;
+	limit?: number;
+}) {
 	const needle = query.trim().toLowerCase();
 	const matches = logins
 		.map(({ item, title, domains }) => ({ item, title, domains }))

@@ -46,7 +46,11 @@ test('stays silent when the route is running normally', async () => {
 	const { client, sent } = createClient();
 	const prompts: string[] = [];
 
-	await runCommuteCheck(CONFIG.trips[0], CONFIG, client, 'user-1', {
+	await runCommuteCheck({
+		trip: CONFIG.trips[0],
+		config: CONFIG,
+		client,
+		ownerId: 'user-1',
 		api: apiWith([FROM, MIDDLE, TO]),
 		agent: agentRecording(prompts),
 		now: () => NOW,
@@ -60,7 +64,11 @@ test('treats ring trips that end their lap before the target as continuing', asy
 	const { client, sent } = createClient();
 	const prompts: string[] = [];
 
-	await runCommuteCheck(CONFIG.trips[0], CONFIG, client, 'user-1', {
+	await runCommuteCheck({
+		trip: CONFIG.trips[0],
+		config: CONFIG,
+		client,
+		ownerId: 'user-1',
 		api: apiWith([MIDDLE, TO, FROM, MIDDLE]),
 		agent: agentRecording(prompts),
 		now: () => NOW,
@@ -74,7 +82,11 @@ test('asks the agent for alternatives when a leg is affected', async () => {
 	const { client, sent } = createClient();
 	const prompts: string[] = [];
 
-	await runCommuteCheck(CONFIG.trips[0], CONFIG, client, 'user-1', {
+	await runCommuteCheck({
+		trip: CONFIG.trips[0],
+		config: CONFIG,
+		client,
+		ownerId: 'user-1',
 		api: apiWith([FROM, MIDDLE]),
 		agent: agentRecording(prompts),
 		now: () => NOW,
@@ -100,7 +112,11 @@ test('tells the user when the BVG API is unreachable', async () => {
 	const api = apiWith([FROM, MIDDLE, TO]);
 	api.departures = () => Promise.reject(new Error('503'));
 
-	await runCommuteCheck(CONFIG.trips[0], CONFIG, client, 'user-1', {
+	await runCommuteCheck({
+		trip: CONFIG.trips[0],
+		config: CONFIG,
+		client,
+		ownerId: 'user-1',
 		api,
 		agent: agentRecording([]),
 		now: () => NOW,
