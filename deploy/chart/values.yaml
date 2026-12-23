@@ -196,11 +196,12 @@ accountBrowser:
   # runs low on memory. The class has to exist already.
   # @section -- Account Browser
   priorityClassName: ""
-  # -- Limit for the whole account browser pod, on top of the container limits
+  # -- Limit for the whole account browser pod, on top of the container limits. The broker and
+  # the MCP server use up to about 360 MiB of it, and Chromium needs its full limit on top.
   # @section -- Account Browser
   podResources:
     limits:
-      memory: "1Gi"
+      memory: "1280Mi"
   # The low request matters: under memory pressure, the kubelet first evicts pods that use
   # more than they requested.
   resources:

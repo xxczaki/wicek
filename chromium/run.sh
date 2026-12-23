@@ -45,14 +45,15 @@ if [ -z "${BROWSER_ACTIVITY_FILE:-}" ]; then
 fi
 
 # At its memory limit Chromium can thrash for minutes before the kernel kills
-# it, and that disk traffic slows down the whole node. Kill it at 85% instead.
+# it, and that disk traffic slows down the whole node. Kill it at 75% instead,
+# which leaves room for the parts of its binary it keeps reading.
 # The container keeps running, so the profile survives.
 is_near_memory_limit() {
 	limit=$(cat /sys/fs/cgroup/memory.max 2>/dev/null) || return 1
 	[ "$limit" != max ] || return 1
 	while read -r name bytes; do
 		[ "$name" = anon ] || continue
-		[ "$bytes" -gt "$((limit / 100 * 85))" ]
+		[ "$bytes" -gt "$((limit / 100 * 75))" ]
 		return
 	done </sys/fs/cgroup/memory.stat
 	return 1
