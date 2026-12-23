@@ -34,15 +34,15 @@ Some data, like bank transactions, is both sensitive and partly written by third
 
 ## Capabilities
 
-- **Chat** – DMs, mentions, and threads, with live progress, steering mid-task, and files in both directions
+- **Chat** – DMs, mentions, and threads, with live progress, steering mid-task, and files in both directions. A DM is one ongoing chat: it knows what background jobs posted, follows Discord replies, and compacts itself when it's large and idle. `/clear` starts over
 - **Homelab** – K3s, ArgoCD, Grafana Cloud, and SSH, plus triage of Grafana alerts and GitHub CI failures
 - **Home and network** – Home Assistant and UniFi
 - **Mail, calendar, and bank** – read-only iCloud mail, the iCloud calendar, and bank transactions
 - **Website logins** – logins from a 1Password vault, emailed codes included, without the model seeing a password
 - **Apple Health** – a small iPhone app (`ios/`) uploads a HealthKit snapshot, signed with a Secure Enclave key, to its own reader
 - **Commute alerts** – checks the routes in `commute.json` against live BVG/VBB data and DMs alternatives only when a disruption hits them
-- **Schedules** – cron prompts in git, such as the weekly ETF recap and maintenance sweeps. Background jobs stop after 3 hours or on `/stop`, while conversations have no time limit
-- **Memory** – Claude Code's auto-memory on persistent storage
+- **Schedules** – cron prompts in git, such as the weekly ETF recap and maintenance sweeps. Background jobs stop after 3 hours or on `/stop`, while conversations have no time limit. Both resume after a restart
+- **Memory** – Claude Code's auto-memory on persistent storage, updated after 2 idle hours. Passes over job sessions get only file tools and may save only what the job checked itself
 
 ## Deployment
 

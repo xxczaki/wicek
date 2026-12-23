@@ -42,6 +42,17 @@ test('forget reports whether the key was still pending or already handled', asyn
 	assert.equal(batcher.forget('unknown'), undefined);
 });
 
+test('flushes pending batches early on shutdown, and only once', async () => {
+	const flushes: string[][] = [];
+	const batcher = createBatcher((_topic, lines) => flushes.push(lines));
+
+	batcher.add('github', 'early', 'run early');
+	batcher.flushPending();
+	await sleep(WINDOW_MS * 3);
+
+	assert.deepEqual(flushes, [['run early']]);
+});
+
 test('reminds about a repeated key only once per reminder interval', (context) => {
 	context.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
 	const batcher = createBatcher(() => {});

@@ -8,6 +8,7 @@ export type AgentEvent =
 	| { type: 'reader_answer'; reader: string; answer: string }
 	| { type: 'user_message' }
 	| { type: 'session'; sessionId: string }
+	| { type: 'context'; tokens: number }
 	| {
 			type: 'result';
 			sessionId: string;
@@ -26,7 +27,12 @@ export function mapSdkMessage(message: SDKMessage): AgentEvent[] {
 				? [{ type: 'session', sessionId: message.session_id }]
 				: [];
 		case 'assistant':
-			return mapToolStarts(message.message.content);
+			return [
+				...mapToolStarts(message.message.content),
+				...(message.parent_tool_use_id === null
+					? mapContextSize(message.message.usage)
+					: []),
+			];
 		case 'result': {
 			if (message.subtype !== 'success') {
 				const details = message.errors.filter(Boolean).join('\n');
@@ -66,6 +72,19 @@ function mapStreamDelta(event: unknown): AgentEvent[] {
 		return [{ type: 'text', content: delta.text }];
 	}
 	return [];
+}
+
+function mapContextSize(usage: unknown): AgentEvent[] {
+	if (!isRecord(usage)) return [];
+	const tokens = [
+		usage.input_tokens,
+		usage.cache_read_input_tokens,
+		usage.cache_creation_input_tokens,
+	].reduce<number>(
+		(total, count) => total + (typeof count === 'number' ? count : 0),
+		0,
+	);
+	return tokens > 0 ? [{ type: 'context', tokens }] : [];
 }
 
 function mapToolStarts(content: unknown): AgentEvent[] {

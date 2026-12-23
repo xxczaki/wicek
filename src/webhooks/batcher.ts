@@ -51,10 +51,7 @@ export class WebhookBatcher {
 
 		this.#pending.set(topic, new Map([[key, line]]));
 		setTimeout(() => {
-			const lines = [...(this.#pending.get(topic)?.values() ?? [])];
-			this.#pending.delete(topic);
-			this.#save();
-			if (lines.length > 0) this.#options.flush(topic, lines);
+			this.#flush(topic);
 		}, this.#options.windowMs).unref();
 		return 'queued';
 	}
@@ -66,6 +63,17 @@ export class WebhookBatcher {
 		}
 		this.#save();
 		return 'handled';
+	}
+
+	flushPending() {
+		for (const topic of [...this.#pending.keys()]) this.#flush(topic);
+	}
+
+	#flush(topic: string) {
+		const lines = [...(this.#pending.get(topic)?.values() ?? [])];
+		this.#pending.delete(topic);
+		this.#save();
+		if (lines.length > 0) this.#options.flush(topic, lines);
 	}
 
 	#prune() {

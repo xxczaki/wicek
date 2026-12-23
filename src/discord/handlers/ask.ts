@@ -5,19 +5,26 @@ import {
 	type Message,
 	type SendableChannels,
 } from 'discord.js';
+import { beginConversation, endConversation } from '../../claude/activity.ts';
 import { type AgentEvent, streamAgent } from '../../claude/agent.ts';
 import { AgentInbox } from '../../claude/inbox.ts';
 import {
 	saveInterruptedRun,
 	takeInterruptedRun,
 } from '../../claude/interrupted.ts';
-import { getSession, setSession } from '../../claude/sessions.ts';
+import { addNotices } from '../../claude/notices.ts';
+import {
+	directMessageKey,
+	getSession,
+	setSession,
+} from '../../claude/sessions.ts';
 import { streamToDiscord } from '../../stream/discord.ts';
 import logger from '../../utils/logger.ts';
 import {
 	buildPromptWithAttachments,
 	downloadAttachments,
 } from '../attachments.ts';
+import { addReplyContext } from '../replies.ts';
 
 const TYPING_INTERVAL_MS = 8_000;
 const MAX_AUTO_RESUMES = 2;
@@ -89,18 +96,19 @@ export function contextKey(
 	channel: { type: ChannelType; id: string },
 	userId: string,
 ): string {
-	if (channel.type === ChannelType.DM) return `dm:${userId}`;
+	if (channel.type === ChannelType.DM) return directMessageKey(userId);
 	if (channel.type === ChannelType.PublicThread) return `thread:${channel.id}`;
 	return `channel:${channel.id}`;
 }
 
 async function runAgent(
-	prompt: string,
+	message: string,
 	channel: SendableChannels,
 	userId: string,
 	resumeCount = 0,
 ) {
 	const key = contextKey(channel, userId);
+	const prompt = addNotices(key, message);
 	if (inboxes.get(key)?.push(prompt)) {
 		logger.info({ key }, 'Steered running agent');
 		return;
@@ -121,7 +129,7 @@ async function runAgent(
 			.catch(() => {});
 	}
 
-	await previousRun;
+	await Promise.all([previousRun, beginConversation(key)]);
 
 	const typingInterval = channel.isTextBased()
 		? setInterval(() => {
@@ -162,7 +170,10 @@ async function runAgent(
 	} finally {
 		if (typingInterval) clearInterval(typingInterval);
 		inbox.close();
-		if (inboxes.get(key) === inbox) inboxes.delete(key);
+		if (inboxes.get(key) === inbox) {
+			inboxes.delete(key);
+			endConversation(key);
+		}
 		activeRun = null;
 		queuedRunCount--;
 		releaseQueue();
@@ -204,10 +215,10 @@ export async function handleAskInteraction(
 export async function handleAskMessage(message: Message, prompt: string) {
 	if (!('send' in message.channel)) return;
 
-	let fullPrompt = prompt;
+	let fullPrompt = await addReplyContext(message, prompt);
 	if (message.attachments.size > 0) {
 		const paths = await downloadAttachments(message.attachments);
-		fullPrompt = buildPromptWithAttachments(prompt, paths);
+		fullPrompt = buildPromptWithAttachments(fullPrompt, paths);
 	}
 
 	if (message.channel.type === ChannelType.GuildText) {

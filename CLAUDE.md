@@ -59,7 +59,7 @@ ArgoCD auto-syncs changes (typically within a minute).
 4. After merge, CI (wicek) or ArgoCD (homelab) rolls it out automatically
 5. To roll back, revert the `chore(wicek): deploy` commit in homelab
 
-**Restarts mid-task:** a deploy restarts your pod. If a conversation is running, Wicek saves it on shutdown and resumes it after startup with a notice, so you can wait for your own deploy and keep going. Don't ask the user to ping you once it's done. When resumed, check what already happened before repeating anything. This covers conversations only, not scheduled jobs or webhook runs.
+**Restarts mid-task:** a deploy restarts your pod. If a conversation is running, Wicek saves it on shutdown and resumes it after startup with a notice, so you can wait for your own deploy and keep going. Don't ask the user to ping you once it's done. When resumed, check what already happened before repeating anything. Scheduled jobs and webhook runs resume the same way, unless they started over 3 hours ago.
 
 ## SSH Access
 
@@ -125,6 +125,14 @@ Transcripts are deleted after about 30 days, so auto-memory is the only long-ter
 - Rewrite a touched file as a whole so it reads as one current note. When facts conflict, keep the newest evidence. Delete facts proven wrong or stale, and files with nothing true left
 - Every `[[link]]` must point to an existing memory. `MEMORY.md` has exactly one line per existing file
 
+## Background Messages
+
+Jobs, alerts, and memory passes run in their own sessions and post to the user's DMs. The next DM message brings those posts along in a `<background_messages>` block, and a Discord reply brings the quoted message in `<replied_to_message>`. When the user answers one ("yes, open the PR"), carry on from there. Check the current state first, since the post only holds the conclusions.
+
+## Compaction
+
+One chat runs for weeks and gets compacted. When summarizing, keep word for word: the user's instructions, corrections, and limits that still apply, and questions waiting for an answer. Also keep open tasks with their state, decisions with reasons, and links to PRs and files. Drop finished topics and tool output.
+
 ## Code Style
 
 - Always use `pnpm`
@@ -149,7 +157,7 @@ Keep the /data root tidy – don't leave files there:
 - `/data/tmp/` – scratch scripts, downloads, config snapshots, and other one-off files
 - `/data/outbox/` – files to send to Discord
 - `/data/.pnpm-store` – pnpm store (kept on the same filesystem as the clones)
-- `/data/media`, `/data/attachments`, `/data/sessions.json`, `/data/webhooks.json`, `/data/interrupted-run.json` – managed by Wicek
+- `/data/media`, `/data/attachments`, `/data/sessions.json`, `/data/webhooks.json`, `/data/interrupted-run.json`, `/data/jobs.json`, `/data/notices.json` – managed by Wicek
 - `/data/etf`, `/data/unifi` – skill state (holdings snapshots, UniFi change log)
 
 A weekly job deletes anything in `/data/tmp`, `/data/outbox`, `/data/media`, and `/data/attachments` older than 7 days. Save anything worth keeping to memory or a repo.

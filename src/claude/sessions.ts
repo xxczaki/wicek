@@ -9,6 +9,9 @@ interface SessionEntry {
 	lastConsolidated?: number;
 }
 
+const JOB_PREFIX = 'cron:';
+const CLEARED_PREFIX = 'cleared:';
+
 const sessions = new Map<string, SessionEntry>();
 let isLoaded = false;
 
@@ -48,6 +51,22 @@ function save() {
 	}
 }
 
+export function directMessageKey(userId: string): string {
+	return `dm:${userId}`;
+}
+
+export function jobSessionKey(jobName: string): string {
+	return `${JOB_PREFIX}${jobName}`;
+}
+
+export function isJobSession(key: string): boolean {
+	return key.startsWith(JOB_PREFIX);
+}
+
+export function isChatSession(key: string): boolean {
+	return !isJobSession(key) && !key.startsWith(CLEARED_PREFIX);
+}
+
 export function getSession(key: string): string | undefined {
 	load();
 	return sessions.get(key)?.sessionId;
@@ -61,7 +80,13 @@ export function setSession(key: string, sessionId: string) {
 
 export function clearSession(key: string) {
 	load();
+	const entry = sessions.get(key);
+	if (!entry) return;
+
 	sessions.delete(key);
+	if (isDirty(entry)) {
+		sessions.set(`${CLEARED_PREFIX}${entry.sessionId}`, entry);
+	}
 	save();
 }
 
@@ -72,9 +97,10 @@ export function pendingConsolidation(
 	const now = Date.now();
 	const pending: Array<{ key: string; sessionId: string }> = [];
 	for (const [key, entry] of sessions) {
-		const idle = now - entry.lastUsed > idleMs;
-		const dirty = entry.lastUsed > (entry.lastConsolidated ?? 0);
-		if (idle && dirty) pending.push({ key, sessionId: entry.sessionId });
+		const isIdle =
+			key.startsWith(CLEARED_PREFIX) || now - entry.lastUsed > idleMs;
+		if (isIdle && isDirty(entry))
+			pending.push({ key, sessionId: entry.sessionId });
 	}
 	return pending;
 }
@@ -84,10 +110,15 @@ export function markConsolidated(key: string) {
 	const entry = sessions.get(key);
 	if (!entry) return;
 
-	entry.lastConsolidated = Date.now();
+	if (key.startsWith(CLEARED_PREFIX)) sessions.delete(key);
+	else entry.lastConsolidated = Date.now();
 	save();
 }
 
 export function flushSessions() {
 	if (isLoaded) save();
+}
+
+function isDirty(entry: SessionEntry): boolean {
+	return entry.lastUsed > (entry.lastConsolidated ?? 0);
 }
