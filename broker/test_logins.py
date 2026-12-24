@@ -90,6 +90,36 @@ def test_leaves_placeholders_for_other_domains(one_password):
     assert one_password == [("item", "get", "abc123")]
 
 
+@pytest.mark.parametrize(
+    ("saved", "host", "allowed"),
+    [
+        ("app.canny.io", "canny.io", True),
+        ("app.canny.io", "auth.canny.io", True),
+        ("canny.io", "APP.canny.io", True),
+        ("shop.example.co.uk", "example.co.uk", True),
+        ("example.co.uk", "other.co.uk", False),
+        ("canny.io", "canny.io.evil.example", False),
+        ("canny.io", "evilcanny.io", False),
+        ("me.github.io", "other.github.io", False),
+        ("github.io", "other.github.io", False),
+        ("10.10.10.10", "10.10.10.10", True),
+        ("10.10.10.10", "9.9.10.10", False),
+    ],
+)
+def test_matches_the_whole_website_like_1password(saved, host, allowed):
+    assert logins.is_allowed({saved}, host) is allowed
+
+
+def test_lists_the_website_next_to_the_saved_domain(monkeypatch):
+    item = {**ITEM, "urls": [{"href": "https://app.canny.io/login"}]}
+    monkeypatch.setattr(logins, "run_op", lambda auth, *args: [item])
+
+    [login] = logins.list_logins(AUTH)
+
+    assert login["domains"] == ["app.canny.io"]
+    assert login["sites"] == ["canny.io"]
+
+
 def test_quota_checks_the_configured_service_account(monkeypatch):
     usage = [{"type": "account", "remaining": 0, "reset": 120}]
 
@@ -112,6 +142,7 @@ def test_lists_logins_without_values():
         "item": "abc123",
         "title": "Check24",
         "domains": ["check24.com", "check24.de"],
+        "sites": ["check24.com", "check24.de"],
         "placeholders": {
             "username": "WICEK_LOGIN_abc123_USERNAME@wicek.invalid",
             "password": "WICEK_LOGIN_abc123_PASSWORD",

@@ -28,6 +28,7 @@ ADD https://cache.agilebits.com/dist/1P/op2/pkg/v${OP_VERSION}/op_linux_${TARGET
 RUN python3 -m zipfile -e /tmp/op.zip /tmp/op && \
     install -m 755 /tmp/op/op /usr/local/bin/op && \
     rm -rf /tmp/op /tmp/op.zip
+RUN pip install --no-cache-dir publicsuffixlist==1.1.2.20261220
 WORKDIR /app
 COPY broker/credentials.py broker/mail.py broker/model.py broker/logins.py broker/browser.py broker/spki.py broker/entrypoint.sh ./
 ENV PYTHONUNBUFFERED=1
