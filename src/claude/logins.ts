@@ -32,12 +32,12 @@ const NAVIGATION_TOOLS = new Set([
 	`${BROWSER_TOOL_PREFIX}new_page`,
 ]);
 
-const loginDomains = new Set<string>();
+const loginSites = new Set<string>();
 let owner: { agent: string; session: string } | undefined;
 
 export async function releaseBrowser(session: string) {
 	if (owner?.session !== session) return;
-	loginDomains.clear();
+	loginSites.clear();
 	try {
 		if (!ACCOUNT_BROWSER_MCP_URL) return;
 		const response = await fetch(new URL('/cleanup', ACCOUNT_BROWSER_MCP_URL), {
@@ -79,7 +79,7 @@ const LOGINS_TOOLS = [
 		({ item }) =>
 			withLogins((logins) => {
 				const login = logins.find((entry) => entry.item === item);
-				for (const domain of login?.domains ?? []) loginDomains.add(domain);
+				for (const site of login?.sites ?? []) loginSites.add(site);
 				return login;
 			}),
 		READ_ONLY,
@@ -134,7 +134,7 @@ How to log in:
 
 How to work:
 - Reuse the current tab and close extra tabs as soon as possible.
-- Stay on the account's domains. Navigation elsewhere is blocked.
+- Stay on the account's websites, listed as sites by get_login. All their subdomains work, and navigation elsewhere is blocked.
 - To hand over a file, download it in the browser (click its download link or button), then call list_downloads and save_download. Include the saved path exactly in your report, e.g. /data/outbox/browser/letter.pdf. The user receives the file through it.
 - Read only: never submit, change, cancel, buy, sign, or delete anything unless the delegation asks for that exact action.
 - Before a click, check in the snapshot what the element does. To open an item, click its title or link, not buttons on it like "Mark as paid".
@@ -236,15 +236,25 @@ async function guardAccountAccess(input: HookInput): Promise<HookJSONOutput> {
 	owner ??= { agent: input.agent_id, session: input.session_id };
 	if (NAVIGATION_TOOLS.has(input.tool_name) && !isLoginUrl(input.tool_input)) {
 		return deny(
-			'Navigation is limited to the domains from get_login. Call it first.',
+			'Navigation is limited to the sites from get_login. Call it first.',
 		);
 	}
 	return {};
 }
 
-type Login = { item: string; title: string; domains: string[] };
+type Login = {
+	item: string;
+	title: string;
+	domains: string[];
+	sites: string[];
+};
 
-export function loginPage(logins: Login[], query = '', offset = 0, limit = 25) {
+export function loginPage(
+	logins: Omit<Login, 'sites'>[],
+	query = '',
+	offset = 0,
+	limit = 25,
+) {
 	const needle = query.trim().toLowerCase();
 	const matches = logins
 		.map(({ item, title, domains }) => ({ item, title, domains }))
@@ -301,8 +311,8 @@ function isLoginUrl(toolInput: unknown): boolean {
 	} catch {
 		return false;
 	}
-	return [...loginDomains].some(
-		(domain) => hostname === domain || hostname.endsWith(`.${domain}`),
+	return [...loginSites].some(
+		(site) => hostname === site || hostname.endsWith(`.${site}`),
 	);
 }
 

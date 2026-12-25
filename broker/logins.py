@@ -9,10 +9,12 @@ import threading
 import time
 from datetime import UTC, datetime, timedelta
 from email.utils import parseaddr
+from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import parse_qs, quote_plus, urlsplit
 
 from mitmproxy import http
+from publicsuffixlist import PublicSuffixList
 
 import mail
 
@@ -32,6 +34,7 @@ OP_TIMEOUT_SECONDS = 20
 CODE_MAX_AGE = timedelta(minutes=10)
 CODE_SEARCH_LIMIT = 10
 MAX_CODES = 5
+PUBLIC_SUFFIXES = PublicSuffixList()
 
 logger = logging.getLogger(__name__)
 
@@ -150,6 +153,7 @@ def load_inventory(auth: dict) -> list[dict]:
             "item": item["id"],
             "title": item["title"],
             "domains": sorted(item_domains(item)),
+            "sites": sorted({site(domain) for domain in item_domains(item)}),
             "placeholders": {
                 "username": placeholder(item["id"], "USERNAME"),
                 "password": placeholder(item["id"], "PASSWORD"),
@@ -301,8 +305,17 @@ def item_domains(item: dict) -> set[str]:
 
 
 def is_allowed(domains: set[str], host: str) -> bool:
+    return site(host) in {site(domain) for domain in domains}
+
+
+# Same scope as 1Password's default, "Fill anywhere on this website".
+def site(host: str) -> str:
     host = host.lower()
-    return any(host == domain or host.endswith(f".{domain}") for domain in domains)
+    try:
+        ip_address(host)
+    except ValueError:
+        return PUBLIC_SUFFIXES.privatesuffix(host) or host
+    return host
 
 
 def authenticator_code(item: dict) -> str | None:
