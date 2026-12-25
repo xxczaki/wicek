@@ -18,22 +18,13 @@ RUN node esbuild.js
 FROM deps AS prod-deps
 RUN pnpm install --frozen-lockfile --prod
 
-FROM mitmproxy/mitmproxy:12.3.2 AS broker
-ARG TARGETARCH
-ARG OP_VERSION=2.40.0
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends openssh-client && \
-    rm -rf /var/lib/apt/lists/*
-ADD https://cache.agilebits.com/dist/1P/op2/pkg/v${OP_VERSION}/op_linux_${TARGETARCH}_v${OP_VERSION}.zip /tmp/op.zip
-RUN python3 -m zipfile -e /tmp/op.zip /tmp/op && \
-    install -m 755 /tmp/op/op /usr/local/bin/op && \
-    rm -rf /tmp/op /tmp/op.zip
-RUN pip install --no-cache-dir publicsuffixlist==1.1.2.20261220
+FROM node:26.15.1-alpine AS broker
+RUN apk add --no-cache openssh-client
 WORKDIR /app
-COPY broker/credentials.py broker/mail.py broker/model.py broker/logins.py broker/browser.py broker/spki.py broker/entrypoint.sh ./
-ENV PYTHONUNBUFFERED=1
+COPY --from=build /app/dist-broker/ ./
+ENV NODE_ENV=production
 USER 1000
-ENTRYPOINT ["/app/entrypoint.sh"]
+ENTRYPOINT ["node", "broker.mjs"]
 
 FROM debian:bookworm-slim AS chromium
 RUN apt-get update && \

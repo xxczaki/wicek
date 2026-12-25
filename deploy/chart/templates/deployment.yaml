@@ -78,9 +78,10 @@ spec:
           startupProbe:
             exec:
               command:
-                - python3
-                - -c
-                - "import socket; socket.create_connection(('127.0.0.1', {{ .Values.broker.port }}), 1)"
+                - nc
+                - -z
+                - 127.0.0.1
+                - "{{ .Values.broker.port }}"
             periodSeconds: 1
             failureThreshold: 60
           volumeMounts:

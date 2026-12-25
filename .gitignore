@@ -1,7 +1,7 @@
 node_modules/
 dist/
+dist-broker/
 .env
 .env.*
 !.env.example
 data/
-__pycache__/
