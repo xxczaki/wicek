@@ -18,7 +18,13 @@ if [ -n "${SSH_AUTH_SOCK:-}" ]; then
 	done
 fi
 
-exec mitmdump \
+# Upstreams with a certificate from a private CA, such as the Kubernetes API
+if [ -n "${BROKER_EXTRA_CA:-}" ]; then
+	cat "$(python3 -c 'import certifi; print(certifi.where())')" "$BROKER_EXTRA_CA" >"$CONFDIR/upstream-ca.pem"
+	set -- --set ssl_verify_upstream_trusted_ca="$CONFDIR/upstream-ca.pem"
+fi
+
+exec mitmdump "$@" \
 	--listen-host "${BROKER_LISTEN_HOST:-127.0.0.1}" \
 	--listen-port "${BROKER_PORT:-3128}" \
 	--set confdir="$CONFDIR" \

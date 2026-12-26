@@ -10,6 +10,6 @@ Grafana Cloud for monitoring (Prometheus, Loki, Tempo).
 
 When making infrastructure changes:
 - Always use the GitOps workflow (push to homelab repo, let ArgoCD sync)
-- Never kubectl apply directly unless debugging
+- `kubectl` is read-only apart from deleting pods to restart them (see "Cluster and Raspberry Pi" in CLAUDE.md)
 - Check ArgoCD sync status after changes
 - Be mindful of Raspberry Pi 5 resource constraints (8GB RAM)

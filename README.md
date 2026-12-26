@@ -27,7 +27,7 @@ When hosted personal agents like Meta's Muse, OpenAI's Dots, and Grok Bot arrive
 - **No agent gets all three.** Following Meta's [Agents Rule of Two](https://simonw.substack.com/p/new-prompt-injection-papers-agents), an agent that reads untrusted data next to sensitive data gets no way to act or reach out. Readers, described below, are how Wicek does this.
 - **The agent never holds a secret.** A broker sidecar adds credentials on the way out. Tokens, SSH keys, and website passwords never enter the agent's container or context.
 - **Security is worth paying for.** It serves one person, not thousands, so extra pods and VMs for isolation are a fine trade. The boundaries are maintained infrastructure (Kata, Cilium, Kubernetes policies) that rarely changes, which is where review effort is best spent.
-- **Local means control.** It runs on your hardware so it can be trusted with your own systems: SSH, Home Assistant, the network.
+- **Local means control.** It runs on your hardware so it can be trusted with your own systems: the cluster, Home Assistant, the network.
 - **GitOps, not self-configuration.** Prompts, agents, skills, cron jobs, and the deployment live in git. Wicek proposes changes to itself as pull requests instead of editing its own config.
 
 Some data, like bank transactions, is both sensitive and partly written by third parties. Wicek doesn't read it itself. It asks a **reader**: a separate agent with a single job, running in its own Kata VM, whose network access is limited down to the DNS names of the one API it needs. The reader's answer goes straight to you in Discord and never back to the main agent, so text a third party wrote can't steer an agent that's able to act. It's a static take on the [dual LLM pattern](https://simonwillison.net/2023/Apr/25/dual-llm-pattern/) and [CaMeL](https://arxiv.org/abs/2503.18813): written once per integration instead of planned per request.
@@ -35,7 +35,7 @@ Some data, like bank transactions, is both sensitive and partly written by third
 ## Capabilities
 
 - **Chat** – DMs, mentions, and threads, with live progress, steering mid-task, and files in both directions
-- **Homelab** – K3s, ArgoCD, Grafana Cloud, and SSH, plus triage of Grafana alerts and GitHub CI failures
+- **Homelab** – K3s, ArgoCD, and Grafana Cloud, plus triage of Grafana alerts and GitHub CI failures
 - **Home and network** – Home Assistant and UniFi
 - **Mail, calendar, and bank** – read-only iCloud mail, the iCloud calendar, and bank transactions
 - **Website logins** – logins from a 1Password vault, emailed codes and links included, without the model seeing a password
@@ -75,6 +75,8 @@ Optional per host: `methods` (allowlist), `paths` (glob allowlist, matched witho
   ]
 }
 ```
+
+With `kubernetes.enabled`, the agent can use `kubectl`. The pod's service account token is mounted only into the broker, which adds it to requests for `kubernetes.default.svc` and checks the API server's certificate against the cluster's CA (`BROKER_EXTRA_CA`). The chart grants no permissions, so bind roles to the service account yourself. Leave out Secrets, and also `pods/exec`, `nodes/proxy`, and creating or patching workloads, because each of those leads to Secrets or to root on the node.
 
 Mail is read by the login service (`src/logins/mail.ts`) in the account browser's pod, which already needs the mailbox for login emails, so mail needs `accountBrowser.enabled`. It opens folders read-only, so it can't change the mailbox or mark messages as read. It returns the whole text of an email and streams attachments.
 

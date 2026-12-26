@@ -31,6 +31,8 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "wicek.serviceAccountName" . }}
+      # Only the broker gets a token, see the broker-kubernetes volume.
+      automountServiceAccountToken: false
       securityContext:
         fsGroup: 1000
         runAsUser: 1000
@@ -69,6 +71,10 @@ spec:
               value: /etc/broker/config.json
             - name: BROKER_PORT
               value: "{{ .Values.broker.port }}"
+            {{- if .Values.kubernetes.enabled }}
+            - name: BROKER_EXTRA_CA
+              value: /run/broker/kubernetes/ca.crt
+            {{- end }}
             {{- if .Values.broker.sshKeys }}
             - name: SSH_AUTH_SOCK
               value: /run/ssh-agent/agent.sock
@@ -94,6 +100,11 @@ spec:
             - name: broker-claude
               mountPath: /run/broker/claude
               readOnly: true
+            {{- if .Values.kubernetes.enabled }}
+            - name: broker-kubernetes
+              mountPath: /run/broker/kubernetes
+              readOnly: true
+            {{- end }}
             {{- range .Values.broker.secrets }}
             - name: broker-secret-{{ .name }}
               mountPath: /run/broker/{{ .name }}
@@ -210,6 +221,10 @@ spec:
             - name: {{ $name }}
               value: /run/broker-ca/bundle.pem
             {{- end }}
+            {{- if .Values.kubernetes.enabled }}
+            - name: KUBECONFIG
+              value: /etc/kubernetes/kubeconfig
+            {{- end }}
             {{- if .Values.broker.sshKeys }}
             - name: SSH_AUTH_SOCK
               value: /run/ssh-agent/agent.sock
@@ -276,6 +291,11 @@ spec:
             - name: broker-ca
               mountPath: /run/broker-ca
               readOnly: true
+            {{- if .Values.kubernetes.enabled }}
+            - name: kubeconfig
+              mountPath: /etc/kubernetes
+              readOnly: true
+            {{- end }}
             {{- if .Values.broker.sshKeys }}
             - name: ssh-agent
               mountPath: /run/ssh-agent
@@ -349,6 +369,23 @@ spec:
             items:
               - key: {{ .Values.secrets.oauthToken.key }}
                 path: token
+        {{- if .Values.kubernetes.enabled }}
+        - name: broker-kubernetes
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+        - name: kubeconfig
+          configMap:
+            name: {{ include "wicek.fullname" . }}-kubeconfig
+        {{- end }}
         {{- range .Values.broker.secrets }}
         - name: broker-secret-{{ .name }}
           secret:
