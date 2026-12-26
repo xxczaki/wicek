@@ -64,10 +64,6 @@ broker:
   # -- Port the broker listens on (127.0.0.1 only)
   # @section -- Broker
   port: 3128
-  # -- Port for Chromium's traffic inside the account browser pod (127.0.0.1 only). It only
-  # fills website login placeholders and never adds API credentials.
-  # @section -- Broker
-  browserPort: 3129
   # -- Secrets mounted read-only into the broker at /run/broker/<name>/, e.g.
   # `[{name: grafana-cloud, secretName: grafana-cloud}]`
   # @section -- Broker
@@ -188,7 +184,7 @@ chromium:
 accountBrowser:
   # -- Run a second Chromium in its own pod for the account-browser agent, driven through an
   # MCP server that exposes no script, network, or file tools. A browser extension fills login
-  # placeholders inside pages from the pod's own broker, so no agent reaches the filled-in
+  # placeholders inside pages from the pod's own login service, so no agent reaches the filled-in
   # values. Uses the chromium image.
   # @section -- Account Browser
   enabled: false
@@ -196,8 +192,8 @@ accountBrowser:
   # runs low on memory. The class has to exist already.
   # @section -- Account Browser
   priorityClassName: ""
-  # -- Limit for the whole account browser pod, on top of the container limits. The broker and
-  # the MCP server use up to about 360 MiB of it, and Chromium needs its full limit on top.
+  # -- Limit for the whole account browser pod, on top of the container limits. The login service
+  # and the MCP server use up to about 360 MiB of it, and Chromium needs its full limit on top.
   # @section -- Account Browser
   podResources:
     limits:
@@ -218,16 +214,24 @@ accountBrowser:
   # -- Port of the account browser's MCP server
   # @section -- Account Browser
   mcpPort: 8931
-  # -- Port of the account browser's login gateway (list_logins, get_login_code, get_login_otp)
+  # -- Port of the account browser's login gateway (list_logins, get_login_email, get_login_otp)
   # @section -- Account Browser
   gatewayPort: 3128
-  # -- Auth of the login gateway: a `logins` broker auth (see the wicek README). Its secrets
-  # live only in the account browser pod.
+  # -- Where the login service finds the logins and login emails: `vault`, `tokenFile`,
+  # `mailServer`, `mailUsernameFile`, `mailPasswordFile`. Its secrets live only in the account
+  # browser pod.
   # @section -- Account Browser
   logins: {}
-  # -- Secrets mounted read-only into the account browser's broker at /run/broker/<name>/
+  # -- Secrets mounted read-only into the login service at /run/broker/<name>/
   # @section -- Account Browser
   secrets: []
+  loginsResources:
+    requests:
+      memory: "64Mi"
+      cpu: "10m"
+    limits:
+      memory: "256Mi"
+      cpu: "500m"
   mcpResources:
     requests:
       memory: "96Mi"

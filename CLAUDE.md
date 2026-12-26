@@ -67,7 +67,7 @@ Raspberry Pi (hosts the K3s cluster, Tailscale SSH auth): `ssh xxczaki@raspberry
 
 ## GitHub
 
-`gh` CLI available. Account: xxczaki. Scopes: repo, workflow, read:org, read:user.
+`gh` CLI available, for the repos of xxczaki. The broker adds a GitHub App token, not a user's, so `GET /user` returns 403.
 
 ## Grafana Cloud
 
@@ -113,7 +113,7 @@ A failed attempt is not an answer, and "do it yourself" is not a fix. Before rep
 
 - Find out why it failed. Don't repeat the same attempt and don't guess a cause ("probably bot detection") you haven't checked
 - If your own tooling failed (account browser, broker, readers, MCP servers), treat it as a bug in Wicek: read the pod logs (over SSH: `sudo k3s kubectl logs -n wicek deploy/<name> -c <container>`, or Loki), find the cause, fix it with a PR (see Self-Update via GitOps), and retry after the deploy
-- A page that breaks only in the account browser: load the same page in the work browser, which has no proxy. If it works there, the cause is the account browser's proxy or extension – check the `broker` container logs of `deploy/wicek-chart-account-browser` for errors on the page's hosts
+- A page that breaks only in the account browser: load the same page in the work browser. If it works there, check the `logins` and `mcp` container logs of `deploy/wicek-chart-account-browser`
 - Try other routes to the same goal (another page, an API, a different channel)
 - Still stuck: say what you found, what you ruled out, and what you'll try next. Ask the user only for what only they can provide
 
