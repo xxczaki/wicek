@@ -214,10 +214,10 @@ accountBrowser:
   # -- Port of the account browser's MCP server
   # @section -- Account Browser
   mcpPort: 8931
-  # -- Port of the account browser's login gateway (list_logins, get_login_code, get_login_otp)
+  # -- Port of the account browser's login gateway (list_logins, get_login_email, get_login_otp)
   # @section -- Account Browser
   gatewayPort: 3128
-  # -- Where the login service finds the logins and emailed codes: `vault`, `tokenFile`,
+  # -- Where the login service finds the logins and login emails: `vault`, `tokenFile`,
   # `mailServer`, `mailUsernameFile`, `mailPasswordFile`. Its secrets live only in the account
   # browser pod.
   # @section -- Account Browser
