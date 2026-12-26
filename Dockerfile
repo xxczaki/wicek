@@ -23,6 +23,8 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends openssh-client && \
     rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+COPY broker/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
 COPY broker/credentials.py broker/model.py broker/entrypoint.sh ./
 ENV PYTHONUNBUFFERED=1
 USER 1000
