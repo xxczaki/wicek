@@ -80,6 +80,10 @@ class Rule:
     def allows_path(self, path: str) -> bool:
         if not self.paths:
             return True
+        # The upstream may resolve ".." after this check, even if encoded twice
+        decoded = urllib.parse.unquote(urllib.parse.unquote(path))
+        if {".", ".."} & set(re.split(r"[/\\]", decoded)):
+            return False
         return any(fnmatch.fnmatchcase(path, pattern) for pattern in self.paths)
 
 
