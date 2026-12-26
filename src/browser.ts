@@ -11,9 +11,11 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
 	CallToolRequestSchema,
+	type CallToolResult,
 	ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import { findDownload, listDownloads } from './browser/downloads.ts';
+import { callAndFill } from './browser/fill.ts';
 import { allowedTools, closePages, sanitizeCall } from './browser/tools.ts';
 import { wakeBrowser } from './browser/wake.ts';
 import logger from './utils/logger.ts';
@@ -25,7 +27,7 @@ const BROWSER_DEBUG_URL =
 const CHROME_DEVTOOLS_MCP_PATH =
 	process.env.CHROME_DEVTOOLS_MCP_PATH ??
 	'/app/node_modules/.bin/chrome-devtools-mcp';
-const BLOCKED_URL_PATTERNS = ['chrome-extension://*', 'http://logins.broker/*'];
+const BLOCKED_URL_PATTERNS = ['chrome-extension://*', 'http://127.0.0.1:*/*'];
 const CHROME_DEVTOOLS_MCP_ARGS = [
 	`--browserUrl=${BROWSER_DEBUG_URL}`,
 	'--usageStatistics=false',
@@ -47,6 +49,8 @@ const sessions = new Map<
 	string,
 	{ transport: StreamableHTTPServerTransport; lastUsedAt: number }
 >();
+
+let lastCall: Promise<unknown> = Promise.resolve();
 
 setInterval(closeIdleSessions, SESSION_SWEEP_INTERVAL_MS).unref();
 
@@ -130,8 +134,13 @@ async function openSession(): Promise<StreamableHTTPServerTransport> {
 				isError: true,
 			};
 		}
-		if (ACTIVITY_FILE) await wakeBrowser(ACTIVITY_FILE, BROWSER_DEBUG_URL);
-		return devtools.callTool(params);
+		return inOrder(async () => {
+			if (ACTIVITY_FILE) await wakeBrowser(ACTIVITY_FILE, BROWSER_DEBUG_URL);
+			return callAndFill(
+				params,
+				(call) => devtools.callTool(call) as Promise<CallToolResult>,
+			);
+		});
 	});
 
 	const transport = new StreamableHTTPServerTransport({
@@ -148,6 +157,13 @@ async function openSession(): Promise<StreamableHTTPServerTransport> {
 	};
 	await server.connect(transport);
 	return transport;
+}
+
+/** Agents send several calls at once. A click has to wait until the login before it is filled in. */
+function inOrder<Result>(call: () => Promise<Result>): Promise<Result> {
+	const result = lastCall.then(call);
+	lastCall = result.catch(() => {});
+	return result;
 }
 
 async function sendDownload(name: string, response: ServerResponse) {

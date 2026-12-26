@@ -16,7 +16,6 @@ from mitmproxy import ctx, http, tls
 from mitmproxy.net.http import url
 from OpenSSL import SSL
 
-import logins
 import mail
 import model
 
@@ -41,7 +40,7 @@ STRIPPED_REQUEST_HEADERS = (
 STRIPPED_RESPONSE_HEADERS = ("set-cookie", "x-csrf-token")
 
 # These read the request body. Requests with any other auth type are streamed.
-BUFFERED_AUTH_TYPES = ("claude", "imap", "logins")
+BUFFERED_AUTH_TYPES = ("claude",)
 
 
 @dataclass
@@ -166,12 +165,6 @@ class CredentialBroker:
                 rule.auth["server"],
                 read_secret(rule.auth["usernameFile"]),
                 read_secret(rule.auth["passwordFile"]),
-            )
-            return
-
-        if rule.auth["type"] == "logins":
-            flow.response = await asyncio.to_thread(
-                logins.respond, flow.request, rule.auth
             )
             return
 
