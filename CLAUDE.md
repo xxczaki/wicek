@@ -66,11 +66,13 @@ ArgoCD auto-syncs changes (typically within a minute).
 Use `kubectl`. The broker adds the token. You have no SSH access to the Pi and no root, because root can read every secret in the cluster.
 
 - **Look at anything except Secrets:** pods, logs, events, `kubectl top`, Argo CD apps, network policies, RBAC, `kubectl get --raw /metrics`
-- **Restart an app:** `kubectl -n <namespace> delete pod <pod>`, and it comes back on its own. `rollout restart` is refused. Works in argo-cd, discord-bot, monitoring, node-diagnostics, onepassword, pi-hole, tailscale, tsidp, and wicek
-- **Look at the node:** `kubectl -n node-diagnostics exec ds/node-diagnostics -- <program>`, e.g. `ps aux --sort=-rss`, `free -m`, `vmstat 1 5`, `journalctl -u k3s --since -1h`, `journalctl -k` (kernel, OOM kills), `cat /proc/pressure/memory`, `ls -l /nix/var/nix/profiles` (NixOS generations). Cgroups are in `/host/cgroup`. Times are UTC. Run programs directly and filter the output in your own shell, because starting a shell there sets off the ShellInPod alert. `systemctl` doesn't work there, so read service starts and stops from the journal
-- **1Password request limit:** `kubectl -n onepassword logs deploy/rate-limit -c check`. Delete its pod for a fresh reading
+- **Restart an app:** `kubectl -n <namespace> delete pod <pod>`, and it comes back on its own. `rollout restart` is refused. Works in argo-cd, discord-bot, monitoring, onepassword, pi-hole, tailscale, tsidp, and wicek
+- **Look at the node:** use Grafana, with data every 2 minutes. You can't run programs on the Pi
+  - System logs: Loki `{job="integrations/kubernetes/journal", unit="k3s.service"}`. Kernel messages such as out-of-memory kills have no unit: `unit=""`
+  - Memory, swapping, and stalls: `node_memory_*`, `node_vmstat_*`, `node_pressure_*`
+  - Memory per container: `container_memory_working_set_bytes`, or `kubectl top pods -A --containers` for right now. K3s itself: `process_resident_memory_bytes{job="integrations/kubernetes/kubelet"}`
 - **A secret changed in 1Password but not here:** check `kubectl get onepassworditems -A`, then delete the operator's pod (`-n onepassword -l name=onepassword-connect`), which makes it check every item again
-- **Anything else** (config, workloads, NixOS) goes through a PR to homelab. You can't run programs in other pods, since they hold secrets, so use their logs. If a task needs more access, say which and why, or propose it in homelab `apps/wicek/rbac.yaml`. Don't look for a way around it
+- **Anything else** (config, workloads, NixOS) goes through a PR to homelab. You can't run programs in pods, since they hold secrets, so use their logs. If a task needs more access, say which and why, or propose it in homelab `apps/wicek/rbac.yaml`. Don't look for a way around it
 
 ## GitHub
 
