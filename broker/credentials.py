@@ -252,6 +252,8 @@ class CredentialBroker:
         auth = rule.auth
         if auth["type"] in ("bearer", "claude", "home-assistant"):
             return {"authorization": f"Bearer {read_secret(auth['tokenFile'])}"}
+        if auth["type"] == "api-key":
+            return {"x-api-key": read_secret(auth["tokenFile"])}
         if auth["type"] == "basic":
             username = auth.get("username") or read_secret(auth["usernameFile"])
             password = read_secret(auth["passwordFile"])

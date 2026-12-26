@@ -214,6 +214,25 @@ def test_asks_the_upstream_for_the_real_server_name(secret):
     assert server.sni == "api.github.com"
 
 
+def test_replaces_the_api_key(secret):
+    broker = CredentialBroker(
+        [
+            Rule(
+                host="10.10.10.1",
+                auth={"type": "api-key", "tokenFile": secret("key", "real")},
+            )
+        ]
+    )
+    flow = make_flow("https://10.10.10.1/proxy/network/api/self/sites")
+    flow.request.headers["x-api-key"] = "from-client"
+    flow.request.headers["cookie"] = "TOKEN=from-client"
+    run(broker, "requestheaders", flow)
+
+    assert flow.request.headers["x-api-key"] == "real"
+    assert "cookie" not in flow.request.headers
+    assert flow.request.stream
+
+
 def test_injects_basic_auth_for_wildcard_hosts(secret):
     broker = CredentialBroker(
         [
