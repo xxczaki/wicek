@@ -164,7 +164,7 @@ spec:
             {{- if .Values.accountBrowser.enabled }}
             - name: ACCOUNT_BROWSER_MCP_URL
               value: "http://{{ include "wicek.browserHost" . }}:{{ .Values.accountBrowser.mcpPort }}/mcp"
-            - name: LOGINS_GATEWAY_PROXY
+            - name: LOGINS_GATEWAY_URL
               value: "http://{{ include "wicek.browserHost" . }}:{{ .Values.accountBrowser.gatewayPort }}"
             {{- end }}
             {{- if .Values.chromium.enabled }}

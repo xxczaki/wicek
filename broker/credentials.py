@@ -18,7 +18,6 @@ from mitmproxy import ctx, http, tls
 from mitmproxy.net.http import url
 from OpenSSL import SSL
 
-import mail
 import model
 
 CONFIG_PATH = os.environ.get("BROKER_CONFIG", "/etc/broker/config.json")
@@ -150,38 +149,20 @@ class CredentialBroker:
         )
 
         if rule.methods and flow.request.method not in rule.methods:
-            flow.response = http.Response.make(
-                405,
-                json.dumps(
-                    {"error": f"{flow.request.method} is not allowed on {rule.host}"}
-                ),
-                {"content-type": "application/json"},
+            flow.response = json_error(
+                405, f"{flow.request.method} is not allowed on {rule.host}"
             )
             return
 
         if not rule.allows_path(flow.request.path.split("?")[0]):
-            flow.response = http.Response.make(
-                403,
-                json.dumps({"error": f"This path is not allowed on {rule.host}"}),
-                {"content-type": "application/json"},
-            )
-            return
-
-        if rule.auth["type"] == "imap":
-            flow.response = await asyncio.to_thread(
-                mail.respond,
-                flow.request,
-                rule.auth["server"],
-                read_secret(rule.auth["usernameFile"]),
-                read_secret(rule.auth["passwordFile"]),
-            )
+            flow.response = json_error(403, f"This path is not allowed on {rule.host}")
             return
 
         if rule.auth["type"] == "claude":
             reason = model.refusal(flow.request)
             if reason:
                 ctx.log.warn(f"broker refused a model call: {reason}")
-                flow.response = mail.json_response(403, {"error": reason})
+                flow.response = json_error(403, reason)
                 return
 
         for name in STRIPPED_REQUEST_HEADERS:
@@ -312,9 +293,13 @@ class CredentialBroker:
 
 
 def not_allowed(host: str) -> http.Response:
+    return json_error(403, f"{host} is not reachable through this broker")
+
+
+def json_error(status: int, message: str) -> http.Response:
     return http.Response.make(
-        403,
-        json.dumps({"error": f"{host} is not reachable through this broker"}),
+        status,
+        json.dumps({"error": message}),
         {"content-type": "application/json"},
     )
 
