@@ -279,6 +279,30 @@ def test_rejects_paths_outside_the_allowlist(secret):
     assert "authorization" not in blocked.request.headers
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/v4/spreadsheets/budget-id/../other-id",
+        "/v4/spreadsheets/budget-id/%2E%2e/other-id",
+        "/v4/spreadsheets/budget-id/..%2Fother-id",
+        "/v4/spreadsheets/budget-id/..%5Cother-id",
+        "/v4/spreadsheets/budget-id/%252e%252e/other-id",
+        "/v4/spreadsheets/budget-id/./../other-id",
+    ],
+)
+def test_rejects_paths_that_climb_out_of_the_allowlist(path):
+    rule = Rule(
+        host="sheets.googleapis.com", auth={}, paths=["/v4/spreadsheets/budget-id/*"]
+    )
+    assert not rule.allows_path(path)
+
+
+def test_allows_dots_and_encoding_inside_a_path():
+    rule = Rule(host="sheets.googleapis.com", auth={}, paths=["/v4/budget-id/*"])
+    for path in ("/values/A1..B2", "/values/Koszty%20sta%C5%82e!A1:B2", "/v1.0/x"):
+        assert rule.allows_path(f"/v4/budget-id{path}")
+
+
 def test_google_service_account_exchanges_a_signed_jwt_and_caches_the_token(secret):
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     pem = private_key.private_bytes(
