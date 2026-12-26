@@ -23,7 +23,7 @@
     "node-cron": "^4.6.0",
     "pino": "^10.4.0",
     "tldts": "^7.6.10",
-    "tsdav": "^2.5.2",
+    "tsdav": "^2.5.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
