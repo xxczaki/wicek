@@ -58,7 +58,7 @@ struct HealthSettingsView: View {
             } header: {
                 Text("Device key")
             } footer: {
-                Text("Add this public key to the health reader's `upload.deviceKeys` in the wicek values. The private key never leaves the Secure Enclave.")
+                Text("Add this public key to `webhooks.healthDeviceKeys` in the wicek values. The private key never leaves the Secure Enclave.")
             }
 
             Section {

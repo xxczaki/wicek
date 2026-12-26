@@ -161,6 +161,10 @@ spec:
               value: {{ include "wicek.version" . | quote }}
             - name: WEBHOOK_PORT
               value: "{{ .Values.webhooks.port }}"
+            {{- with .Values.webhooks.healthDeviceKeys }}
+            - name: HEALTH_DEVICE_KEYS
+              value: {{ join "," . | quote }}
+            {{- end }}
             {{- if .Values.accountBrowser.enabled }}
             - name: ACCOUNT_BROWSER_MCP_URL
               value: "http://{{ include "wicek.browserHost" . }}:{{ .Values.accountBrowser.mcpPort }}/mcp"
