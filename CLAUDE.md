@@ -71,7 +71,7 @@ Use `kubectl`. The broker adds the token. You have no SSH access to the Pi and n
   - System logs: Loki `{job="integrations/kubernetes/journal", unit="k3s.service"}`. Kernel messages such as out-of-memory kills have no unit: `unit=""`
   - Memory, swapping, and stalls: `node_memory_*`, `node_vmstat_*`, `node_pressure_*`
   - Memory per container: `container_memory_working_set_bytes`, or `kubectl top pods -A --containers` for right now. K3s itself: `process_resident_memory_bytes{job="integrations/kubernetes/kubelet"}`
-- **A secret changed in 1Password but not here:** check `kubectl get onepassworditems -A`, then delete the operator's pod (`-n onepassword -l name=onepassword-connect`), which makes it check every item again
+- **A secret changed in 1Password but not here:** check `kubectl get onepassworditems -A`, then delete the operator's pod (`-n onepassword -l name=onepassword-connect`), which makes it check every item again. If its log says "rate limit hit", the daily limit is used up and a restart won't help
 - **Anything else** (config, workloads, NixOS) goes through a PR to homelab. You can't run programs in pods, since they hold secrets, so use their logs. If a task needs more access, say which and why, or propose it in homelab `apps/wicek/rbac.yaml`. Don't look for a way around it
 
 ## GitHub
