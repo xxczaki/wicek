@@ -6,9 +6,10 @@ import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import jwt
 import pytest
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from mitmproxy import http
 from mitmproxy.options import Options
 from mitmproxy.proxy.context import Context
@@ -101,16 +102,14 @@ def test_signs_enable_banking_jwt(secret, flatten):
     run(broker, "request", flow)
 
     scheme, token = flow.request.headers["authorization"].split(" ")
-    header, claims, signature = token.split(".")
-    private_key.public_key().verify(
-        decode_base64url(signature),
-        f"{header}.{claims}".encode(),
-        padding.PKCS1v15(),
-        hashes.SHA256(),
+    jwt.decode(
+        token,
+        private_key.public_key(),
+        algorithms=["RS256"],
+        audience="api.enablebanking.com",
     )
     assert scheme == "Bearer"
-    assert json.loads(decode_base64url(header))["kid"] == "app-123"
-    assert json.loads(decode_base64url(claims))["aud"] == "api.enablebanking.com"
+    assert jwt.get_unverified_header(token)["kid"] == "app-123"
 
 
 def test_blocks_unlisted_hosts_when_configured(secret):
@@ -363,18 +362,15 @@ def test_google_service_account_exchanges_a_signed_jwt_and_caches_the_token(secr
     assert all(
         flow.request.headers["authorization"] == "Bearer ya29.token-1" for flow in flows
     )
-    header, claims, signature = assertions[0].split(".")
-    private_key.public_key().verify(
-        decode_base64url(signature),
-        f"{header}.{claims}".encode(),
-        padding.PKCS1v15(),
-        hashes.SHA256(),
+    claims = jwt.decode(
+        assertions[0],
+        private_key.public_key(),
+        algorithms=["RS256"],
+        audience=token_uri,
+        issuer="wicek@project.iam.gserviceaccount.com",
     )
-    decoded_claims = json.loads(decode_base64url(claims))
-    assert json.loads(decode_base64url(header))["kid"] == "key-123"
-    assert decoded_claims["iss"] == "wicek@project.iam.gserviceaccount.com"
-    assert decoded_claims["aud"] == token_uri
-    assert decoded_claims["scope"] == "https://www.googleapis.com/auth/spreadsheets"
+    assert jwt.get_unverified_header(assertions[0])["kid"] == "key-123"
+    assert claims["scope"] == "https://www.googleapis.com/auth/spreadsheets"
 
 
 def test_github_app_mints_one_installation_token_for_bearer_and_basic_hosts(secret):
@@ -437,16 +433,13 @@ def test_github_app_mints_one_installation_token_for_bearer_and_basic_hosts(secr
     assert api_flow.request.headers["authorization"] == "Bearer ghs_token-1"
     expected_basic = base64.b64encode(b"x-access-token:ghs_token-1").decode()
     assert git_flow.request.headers["authorization"] == f"Basic {expected_basic}"
-    header, claims, signature = authorization.removeprefix("Bearer ").split(".")
-    private_key.public_key().verify(
-        decode_base64url(signature),
-        f"{header}.{claims}".encode(),
-        padding.PKCS1v15(),
-        hashes.SHA256(),
+    claims = jwt.decode(
+        authorization.removeprefix("Bearer "),
+        private_key.public_key(),
+        algorithms=["RS256"],
+        issuer="Iv23liExample",
     )
-    decoded_claims = json.loads(decode_base64url(claims))
-    assert decoded_claims["iss"] == "Iv23liExample"
-    assert decoded_claims["exp"] - decoded_claims["iat"] <= 600
+    assert claims["exp"] - claims["iat"] <= 600
 
 
 def test_replaces_the_home_assistant_websocket_token(secret):
@@ -521,7 +514,3 @@ def test_strips_response_headers_before_streaming(secret):
 
     assert flow.response.stream is True
     assert "set-cookie" not in flow.response.headers
-
-
-def decode_base64url(value: str) -> bytes:
-    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))

@@ -7,11 +7,12 @@ import re
 import time
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding
+import jwt
+from cryptography.hazmat.primitives import serialization
 from mitmproxy import ctx, http, tls
 from mitmproxy.net.http import url
 from OpenSSL import SSL
@@ -22,12 +23,11 @@ CONFIG_PATH = os.environ.get("BROKER_CONFIG", "/etc/broker/config.json")
 LOGIN_TIMEOUT_SECONDS = 15
 ENABLE_BANKING_TOKEN_LIFETIME_SECONDS = 3600
 GOOGLE_TOKEN_LIFETIME_SECONDS = 3600
-GOOGLE_TOKEN_REFRESH_MARGIN_SECONDS = 300
 GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
 GITHUB_API_URL = "https://api.github.com"
 GITHUB_APP_JWT_LIFETIME_SECONDS = 540
 GITHUB_APP_CLOCK_SKEW_SECONDS = 60
-GITHUB_TOKEN_REFRESH_MARGIN_SECONDS = 300
+TOKEN_REFRESH_MARGIN_SECONDS = 300
 
 STRIPPED_REQUEST_HEADERS = (
     "authorization",
@@ -43,13 +43,7 @@ BUFFERED_AUTH_TYPES = ("claude",)
 
 
 @dataclass
-class GoogleToken:
-    value: str
-    expires_at: float
-
-
-@dataclass
-class GitHubAppToken:
+class AccessToken:
     value: str
     expires_at: float
 
@@ -61,7 +55,6 @@ class Rule:
     methods: list[str] | None = None
     paths: list[str] | None = None
     insecure_tls: bool = False
-    google_token: GoogleToken | None = field(default=None, repr=False)
 
     def matches(self, hostname: str) -> bool:
         return fnmatch.fnmatchcase(hostname.lower(), self.host.lower())
@@ -76,8 +69,8 @@ class CredentialBroker:
     def __init__(self, rules: list[Rule], block_unlisted: bool = False):
         self.rules = rules
         self.block_unlisted = block_unlisted
-        self.login_lock = asyncio.Lock()
-        self.github_app_tokens: dict[tuple[str, ...], GitHubAppToken] = {}
+        self.token_lock = asyncio.Lock()
+        self.tokens: dict[str, AccessToken] = {}
 
     @classmethod
     def from_file(cls, path: str) -> "CredentialBroker":
@@ -210,46 +203,27 @@ class CredentialBroker:
             )
             return {"authorization": f"Bearer {token}"}
         if auth["type"] == "google-service-account":
-            async with self.login_lock:
-                token = rule.google_token
-                if not token or token.expires_at - time.time() < (
-                    GOOGLE_TOKEN_REFRESH_MARGIN_SECONDS
-                ):
-                    rule.google_token = await asyncio.to_thread(
-                        fetch_google_token,
-                        read_secret(auth["keyFile"]),
-                        auth["scopes"],
-                    )
-            return {"authorization": f"Bearer {rule.google_token.value}"}
+            token = await self.cached_token(auth, fetch_google_token)
+            return {"authorization": f"Bearer {token}"}
         if auth["type"] == "github-app":
-            token = await self.github_app_token(auth)
+            token = await self.cached_token(auth, fetch_github_app_token)
             if auth.get("scheme") == "basic":
                 encoded = base64.b64encode(f"x-access-token:{token}".encode()).decode()
                 return {"authorization": f"Basic {encoded}"}
             return {"authorization": f"Bearer {token}"}
         raise ValueError(f"Unknown auth type {auth['type']}")
 
-    async def github_app_token(self, auth: dict) -> str:
-        api_url = auth.get("apiUrl", GITHUB_API_URL)
-        cache_key = (
-            auth["clientIdFile"],
-            auth["installationIdFile"],
-            auth["privateKeyFile"],
-            api_url,
-        )
-        async with self.login_lock:
-            token = self.github_app_tokens.get(cache_key)
+    async def cached_token(
+        self, auth: dict, fetch: Callable[[dict], AccessToken]
+    ) -> str:
+        # Hosts that differ only in how they send the token share it
+        key = json.dumps({**auth, "scheme": None}, sort_keys=True)
+        async with self.token_lock:
+            token = self.tokens.get(key)
             if not token or token.expires_at - time.time() < (
-                GITHUB_TOKEN_REFRESH_MARGIN_SECONDS
+                TOKEN_REFRESH_MARGIN_SECONDS
             ):
-                token = await asyncio.to_thread(
-                    fetch_github_app_token,
-                    read_secret(auth["clientIdFile"]),
-                    read_secret(auth["installationIdFile"]),
-                    read_secret(auth["privateKeyFile"]),
-                    api_url,
-                )
-                self.github_app_tokens[cache_key] = token
+                token = self.tokens[key] = await asyncio.to_thread(fetch, auth)
         return token.value
 
 
@@ -276,98 +250,83 @@ def read_secret(path: str) -> str:
 
 def enable_banking_token(application_id: str, private_key_pem: str) -> str:
     issued_at = int(time.time())
-    header = {"typ": "JWT", "alg": "RS256", "kid": application_id}
-    claims = {
-        "iss": "enablebanking.com",
-        "aud": "api.enablebanking.com",
-        "iat": issued_at,
-        "exp": issued_at + ENABLE_BANKING_TOKEN_LIFETIME_SECONDS,
-    }
-    signing_input = f"{base64url_json(header)}.{base64url_json(claims)}"
-    signature = load_private_key(private_key_pem).sign(
-        signing_input.encode(), padding.PKCS1v15(), hashes.SHA256()
+    return jwt.encode(
+        {
+            "iss": "enablebanking.com",
+            "aud": "api.enablebanking.com",
+            "iat": issued_at,
+            "exp": issued_at + ENABLE_BANKING_TOKEN_LIFETIME_SECONDS,
+        },
+        load_private_key(private_key_pem),
+        algorithm="RS256",
+        headers={"kid": application_id},
     )
-    return f"{signing_input}.{base64url(signature)}"
 
 
-def fetch_google_token(key_json: str, scopes: list[str]) -> GoogleToken:
-    key = json.loads(key_json)
+def fetch_google_token(auth: dict) -> AccessToken:
+    key = json.loads(read_secret(auth["keyFile"]))
     token_uri = key.get("token_uri", GOOGLE_TOKEN_URI)
     issued_at = int(time.time())
-    header = {"typ": "JWT", "alg": "RS256", "kid": key["private_key_id"]}
-    claims = {
-        "iss": key["client_email"],
-        "scope": " ".join(scopes),
-        "aud": token_uri,
-        "iat": issued_at,
-        "exp": issued_at + GOOGLE_TOKEN_LIFETIME_SECONDS,
-    }
-    signing_input = f"{base64url_json(header)}.{base64url_json(claims)}"
-    signature = load_private_key(key["private_key"]).sign(
-        signing_input.encode(), padding.PKCS1v15(), hashes.SHA256()
-    )
-    body = urllib.parse.urlencode(
+    assertion = jwt.encode(
         {
-            "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
-            "assertion": f"{signing_input}.{base64url(signature)}",
-        }
-    ).encode()
-    request = urllib.request.Request(
-        token_uri,
-        data=body,
-        headers={"content-type": "application/x-www-form-urlencoded"},
-        method="POST",
+            "iss": key["client_email"],
+            "scope": " ".join(auth["scopes"]),
+            "aud": token_uri,
+            "iat": issued_at,
+            "exp": issued_at + GOOGLE_TOKEN_LIFETIME_SECONDS,
+        },
+        load_private_key(key["private_key"]),
+        algorithm="RS256",
+        headers={"kid": key["private_key_id"]},
     )
-    with urllib.request.urlopen(request, timeout=LOGIN_TIMEOUT_SECONDS) as response:
-        payload = json.load(response)
-    return GoogleToken(
+    form = {
+        "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        "assertion": assertion,
+    }
+    payload = post(token_uri, urllib.parse.urlencode(form).encode())
+    return AccessToken(
         value=payload["access_token"],
         expires_at=issued_at + payload.get("expires_in", GOOGLE_TOKEN_LIFETIME_SECONDS),
     )
 
 
-def fetch_github_app_token(
-    client_id: str, installation_id: str, private_key_pem: str, api_url: str
-) -> GitHubAppToken:
+def fetch_github_app_token(auth: dict) -> AccessToken:
+    api_url = auth.get("apiUrl", GITHUB_API_URL)
+    installation_id = read_secret(auth["installationIdFile"])
     issued_at = int(time.time()) - GITHUB_APP_CLOCK_SKEW_SECONDS
-    header = {"typ": "JWT", "alg": "RS256"}
-    claims = {
-        "iss": client_id,
-        "iat": issued_at,
-        "exp": issued_at + GITHUB_APP_JWT_LIFETIME_SECONDS,
-    }
-    signing_input = f"{base64url_json(header)}.{base64url_json(claims)}"
-    signature = load_private_key(private_key_pem).sign(
-        signing_input.encode(), padding.PKCS1v15(), hashes.SHA256()
+    app_token = jwt.encode(
+        {
+            "iss": read_secret(auth["clientIdFile"]),
+            "iat": issued_at,
+            "exp": issued_at + GITHUB_APP_JWT_LIFETIME_SECONDS,
+        },
+        load_private_key(read_secret(auth["privateKeyFile"])),
+        algorithm="RS256",
     )
-    request = urllib.request.Request(
+    payload = post(
         f"{api_url}/app/installations/{installation_id}/access_tokens",
-        data=b"",
         headers={
             "accept": "application/vnd.github+json",
-            "authorization": f"Bearer {signing_input}.{base64url(signature)}",
+            "authorization": f"Bearer {app_token}",
             "x-github-api-version": "2022-11-28",
         },
-        method="POST",
     )
+    return AccessToken(
+        value=payload["token"],
+        expires_at=datetime.fromisoformat(payload["expires_at"]).timestamp(),
+    )
+
+
+def post(address: str, body: bytes = b"", headers: dict[str, str] | None = None):
+    request = urllib.request.Request(address, data=body, headers=headers or {})
     with urllib.request.urlopen(request, timeout=LOGIN_TIMEOUT_SECONDS) as response:
-        payload = json.load(response)
-    expires_at = datetime.fromisoformat(payload["expires_at"].replace("Z", "+00:00"))
-    return GitHubAppToken(value=payload["token"], expires_at=expires_at.timestamp())
+        return json.load(response)
 
 
 def load_private_key(pem: str):
     # 1Password fields can flatten the PEM onto one line, so decode the body directly
     body = re.sub(r"-----[A-Z ]+-----|\s", "", pem)
     return serialization.load_der_private_key(base64.b64decode(body), password=None)
-
-
-def base64url_json(value: dict) -> str:
-    return base64url(json.dumps(value, separators=(",", ":")).encode())
-
-
-def base64url(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
 
 addons = (
