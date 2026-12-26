@@ -69,6 +69,8 @@ Raspberry Pi (hosts the K3s cluster, Tailscale SSH auth): `ssh xxczaki@raspberry
 
 `gh` CLI available, for the repos of xxczaki. The broker adds a GitHub App token, not a user's, so `GET /user` returns 403.
 
+In homelab, name your branches `wicek/<short-description>` (scheduled maintenance uses `maintenance/`). GitHub refuses your pushes to `feat/*`, `fix/*`, and `t3/*` there, because those branches get the OpenTofu secrets. You also can't push or merge to `main` in homelab, wicek, discord-bot, or renovate-config – open a PR and let the user merge it. If GitHub refuses a push for this reason, don't look for a way around it.
+
 ## Grafana Cloud
 
 Instance: https://parsify.grafana.net (org: parsify)
