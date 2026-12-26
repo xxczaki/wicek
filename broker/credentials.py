@@ -4,9 +4,7 @@ import fnmatch
 import json
 import os
 import re
-import ssl
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
@@ -40,16 +38,10 @@ STRIPPED_REQUEST_HEADERS = (
     "x-api-key",
     "x-csrf-token",
 )
-STRIPPED_RESPONSE_HEADERS = ("set-cookie", "x-csrf-token", "x-updated-csrf-token")
+STRIPPED_RESPONSE_HEADERS = ("set-cookie", "x-csrf-token")
 
 # These read the request body. Requests with any other auth type are streamed.
-BUFFERED_AUTH_TYPES = ("claude", "imap", "logins", "unifi")
-
-
-@dataclass
-class UnifiSession:
-    cookie: str
-    csrf_token: str
+BUFFERED_AUTH_TYPES = ("claude", "imap", "logins")
 
 
 @dataclass
@@ -71,7 +63,6 @@ class Rule:
     methods: list[str] | None = None
     paths: list[str] | None = None
     insecure_tls: bool = False
-    unifi_session: UnifiSession | None = field(default=None, repr=False)
     google_token: GoogleToken | None = field(default=None, repr=False)
 
     def matches(self, hostname: str) -> bool:
@@ -193,44 +184,23 @@ class CredentialBroker:
 
         for name in STRIPPED_REQUEST_HEADERS:
             flow.request.headers.pop(name, None)
-        flow.request.headers.update(await self.auth_headers(rule, flow))
+        flow.request.headers.update(await self.auth_headers(rule))
 
     def responseheaders(self, flow: http.HTTPFlow):
         if not flow.response:
             return
-        rule = self.rule_for(flow.request.host)
-        if not rule:
-            flow.response.stream = True
-            return
-
-        # After a UniFi 401, response() logs in again and replaces the response
-        if rule.auth["type"] == "unifi" and flow.response.status_code == 401:
-            return
         flow.response.stream = True
-        self.finish_response(rule, flow.response)
+        if self.rule_for(flow.request.host):
+            for name in STRIPPED_RESPONSE_HEADERS:
+                flow.response.headers.pop(name, None)
 
     async def response(self, flow: http.HTTPFlow):
-        rule = self.rule_for(flow.request.host)
-        if not rule or not flow.response:
+        if not self.rule_for(flow.request.host) or not flow.response:
             return
-
-        if rule.auth["type"] == "unifi" and flow.response.status_code == 401:
-            rule.unifi_session = None
-            flow.request.headers.update(await self.auth_headers(rule, flow))
-            flow.response = await asyncio.to_thread(send_directly, rule, flow.request)
-        self.finish_response(rule, flow.response)
-
         path = flow.request.path.split("?")[0]
         status = flow.response.status_code
         host = flow.request.host
         ctx.log.info(f"broker {host} {flow.request.method} {path} {status}")
-
-    def finish_response(self, rule: Rule, response: http.Response):
-        updated_token = response.headers.get("x-updated-csrf-token")
-        if rule.auth["type"] == "unifi" and updated_token and rule.unifi_session:
-            rule.unifi_session.csrf_token = updated_token
-        for name in STRIPPED_RESPONSE_HEADERS:
-            response.headers.pop(name, None)
 
     def websocket_message(self, flow: http.HTTPFlow):
         rule = self.rule_for(flow.request.host)
@@ -248,7 +218,7 @@ class CredentialBroker:
             payload["access_token"] = read_secret(rule.auth["tokenFile"])
             message.text = json.dumps(payload)
 
-    async def auth_headers(self, rule: Rule, flow: http.HTTPFlow) -> dict[str, str]:
+    async def auth_headers(self, rule: Rule) -> dict[str, str]:
         auth = rule.auth
         if auth["type"] in ("bearer", "claude", "home-assistant"):
             return {"authorization": f"Bearer {read_secret(auth['tokenFile'])}"}
@@ -283,17 +253,6 @@ class CredentialBroker:
                 encoded = base64.b64encode(f"x-access-token:{token}".encode()).decode()
                 return {"authorization": f"Basic {encoded}"}
             return {"authorization": f"Bearer {token}"}
-        if auth["type"] == "unifi":
-            async with self.login_lock:
-                if not rule.unifi_session:
-                    origin = f"{flow.request.scheme}://{flow.request.host}:{flow.request.port}"
-                    rule.unifi_session = await asyncio.to_thread(
-                        login_to_unifi, rule, origin
-                    )
-            return {
-                "cookie": rule.unifi_session.cookie,
-                "x-csrf-token": rule.unifi_session.csrf_token,
-            }
         raise ValueError(f"Unknown auth type {auth['type']}")
 
     async def github_app_token(self, auth: dict) -> str:
@@ -431,71 +390,6 @@ def base64url_json(value: dict) -> str:
 
 def base64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
-
-
-def tls_context(rule: Rule) -> ssl.SSLContext:
-    context = ssl.create_default_context()
-    if rule.insecure_tls:
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
-    return context
-
-
-def login_to_unifi(rule: Rule, origin: str) -> UnifiSession:
-    body = json.dumps(
-        {
-            "username": read_secret(rule.auth["usernameFile"]),
-            "password": read_secret(rule.auth["passwordFile"]),
-        }
-    ).encode()
-    request = urllib.request.Request(
-        f"{origin}/api/auth/login",
-        data=body,
-        headers={"content-type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(
-        request, context=tls_context(rule), timeout=LOGIN_TIMEOUT_SECONDS
-    ) as response:
-        cookies = response.headers.get_all("set-cookie") or []
-        token_cookie = next(
-            (cookie.split(";")[0] for cookie in cookies if cookie.startswith("TOKEN=")),
-            None,
-        )
-        csrf_token = response.headers.get("x-csrf-token")
-    if not token_cookie or not csrf_token:
-        raise RuntimeError("UniFi login did not return a session")
-    return UnifiSession(cookie=token_cookie, csrf_token=csrf_token)
-
-
-def send_directly(rule: Rule, request: http.Request) -> http.Response:
-    outgoing = urllib.request.Request(
-        request.url,
-        data=request.raw_content or None,
-        headers={
-            name: value
-            for name, value in request.headers.items()
-            if name.lower() != "host"
-        },
-        method=request.method,
-    )
-    try:
-        with urllib.request.urlopen(
-            outgoing, context=tls_context(rule), timeout=LOGIN_TIMEOUT_SECONDS
-        ) as response:
-            return http.Response.make(
-                response.status, response.read(), forwardable(response.headers)
-            )
-    except urllib.error.HTTPError as error:
-        return http.Response.make(error.code, error.read(), forwardable(error.headers))
-
-
-def forwardable(headers) -> dict[str, str]:
-    return {
-        name: value
-        for name, value in headers.items()
-        if name.lower() not in ("connection", "content-length", "transfer-encoding")
-    }
 
 
 addons = (

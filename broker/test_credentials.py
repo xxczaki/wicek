@@ -478,66 +478,6 @@ def test_replaces_the_home_assistant_websocket_token(secret):
     }
 
 
-def test_unifi_logs_in_reuses_the_session_and_logs_in_again_after_401(secret):
-    logins = []
-
-    class Controller(BaseHTTPRequestHandler):
-        def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers["content-length"])))
-            if self.path == "/api/auth/login":
-                assert body == {"username": "wicek", "password": "hunter22"}
-                logins.append(1)
-                self.send_response(200)
-                self.send_header(
-                    "set-cookie", f"TOKEN=session-{len(logins)}; Path=/; HttpOnly"
-                )
-                self.send_header("x-csrf-token", f"csrf-{len(logins)}")
-                self.end_headers()
-                return
-            self.send_response(200)
-            self.send_header("x-updated-csrf-token", "rotated")
-            self.end_headers()
-            self.wfile.write(json.dumps({"cookie": self.headers["cookie"]}).encode())
-
-        def log_message(self, *args):
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Controller)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    origin = f"http://127.0.0.1:{server.server_port}"
-
-    broker = CredentialBroker(
-        [
-            Rule(
-                host="127.0.0.1",
-                auth={
-                    "type": "unifi",
-                    "usernameFile": secret("unifi-username", "wicek"),
-                    "passwordFile": secret("unifi-password", "hunter22"),
-                },
-            )
-        ]
-    )
-
-    first = make_flow(f"{origin}/proxy/network/api/s/default/stat/sta", method="POST")
-    first.request.content = b"{}"
-    run(broker, "request", first)
-    assert first.request.headers["cookie"] == "TOKEN=session-1"
-    assert first.request.headers["x-csrf-token"] == "csrf-1"
-
-    first.response = http.Response.make(401)
-    run(broker, "response", first)
-    assert json.loads(first.response.content) == {"cookie": "TOKEN=session-2"}
-    assert "x-updated-csrf-token" not in first.response.headers
-    assert len(logins) == 2
-
-    second = make_flow(f"{origin}/proxy/network/api/s/default/stat/device")
-    run(broker, "request", second)
-    assert second.request.headers["x-csrf-token"] == "rotated"
-    assert len(logins) == 2
-    server.shutdown()
-
-
 def test_host_pattern_matches_wildcards_with_ports():
     pattern = re.compile(host_pattern("*.icloud.com"))
     assert pattern.match("p42-caldav.icloud.com:443")
@@ -563,21 +503,6 @@ def test_streams_uploads_unless_the_broker_reads_the_body(secret, auth_type, str
 
     assert flow.request.stream is streamed
     assert ("authorization" in flow.request.headers) is streamed
-
-
-@pytest.mark.parametrize(
-    ("auth_type", "status", "streamed"),
-    [("unifi", 200, True), ("unifi", 401, False), ("bearer", 401, True)],
-)
-def test_streams_responses_except_an_expired_unifi_session(auth_type, status, streamed):
-    broker = CredentialBroker([Rule(host="10.10.10.1", auth={"type": auth_type})])
-    flow = make_flow("https://10.10.10.1/")
-    flow.response = http.Response.make(status)
-
-    with taddons.context(broker):
-        broker.responseheaders(flow)
-
-    assert flow.response.stream is streamed
 
 
 def test_strips_response_headers_before_streaming(secret):

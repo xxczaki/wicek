@@ -13,8 +13,7 @@ Never print credentials, cookies, API keys, or WLAN passphrases (`x_passphrase` 
 Controllers:
 - `home` – UCG-Ultra at `https://10.10.10.1`, site `default`.
 
-The credential broker logs in, keeps the session, and logs in again after a 401, so there is no login step,
-cookie jar, CSRF header, or `-k`:
+The credential broker adds an API key, so there is no login step, cookie jar, CSRF header, or `-k`:
 
 ```bash
 curl -s https://10.10.10.1/proxy/network/api/s/default/stat/device
