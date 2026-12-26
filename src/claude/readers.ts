@@ -2,6 +2,7 @@ import {
 	createSdkMcpServer,
 	type HookCallbackMatcher,
 	type HookEvent,
+	type HookInput,
 	type HookJSONOutput,
 	type McpSdkServerConfigWithInstance,
 	tool,
@@ -18,6 +19,8 @@ export interface Reader {
 	name: string;
 	description: string;
 	url: string;
+	/** The main agent sees the answers. Only for data no third party can write to. */
+	shareAnswers?: boolean;
 }
 
 const READERS_SERVER_NAME = 'readers';
@@ -26,6 +29,9 @@ const READER_TIMEOUT_MS = 5 * 60_000;
 const MAX_REMEMBERED_ANSWERS = 500;
 const lastConversations = new Map<string, string>();
 const answerMessageReaders = new Map<string, string>();
+
+const SHARED_NOTE =
+	'You see its answer and can use it, so ask whatever you need and keep going.';
 
 export const READER_HOOKS: Partial<Record<HookEvent, HookCallbackMatcher[]>> = {
 	PostToolUse: [{ matcher: ASK_READER_TOOL, hooks: [endTurnAfterAnswer] }],
@@ -40,7 +46,10 @@ export function createReaderMcpServers(
 	if (!firstName) return {};
 
 	const readerList = readers
-		.map(({ name, description }) => `- ${name}: ${description}`)
+		.map(
+			({ name, description, shareAnswers }) =>
+				`- ${name}: ${description}${shareAnswers ? ` ${SHARED_NOTE}` : ''}`,
+		)
 		.join('\n');
 
 	return {
@@ -49,7 +58,7 @@ export function createReaderMcpServers(
 			tools: [
 				tool(
 					'ask_reader',
-					`Ask an isolated reader about data you can't access yourself. The reader posts its answer straight to the user and you never see it. Your turn ends as soon as the answer is delivered, so call this last, after anything else the user asked for.
+					`Ask an isolated reader about data you can't access yourself. Unless noted below, the reader posts its answer straight to the user and you never see it. Your turn ends as soon as the answer is delivered, so call this last, after anything else the user asked for.
 
 The reader remembers earlier questions and answers in this conversation. Pass the user's own words verbatim – including corrections and follow-ups – instead of paraphrasing or repeating earlier context. Add only what the reader can't know, like dates or names from earlier in the chat with you. Readers:\n${readerList}`,
 					{
@@ -114,7 +123,7 @@ function configuredReaders(): Reader[] {
 	return JSON.parse(process.env.READERS ?? '[]');
 }
 
-async function askReader(
+export async function askReader(
 	name: string,
 	question: string,
 	conversation: string | undefined,
@@ -128,6 +137,7 @@ async function askReader(
 		if (answer === undefined) {
 			return textResult(`Reader ${name} failed with 404`, true);
 		}
+		if (reader.shareAnswers) return textResult(answer, false);
 		deliver({ reader: name, answer });
 		return textResult(
 			`The ${name} reader's answer is shown to the user. You can't see it, and your turn is over.`,
@@ -141,7 +151,10 @@ async function askReader(
 
 // Failed calls go to PostToolUseFailure, so this only runs once the answer
 // was delivered
-async function endTurnAfterAnswer(): Promise<HookJSONOutput> {
+async function endTurnAfterAnswer(input: HookInput): Promise<HookJSONOutput> {
+	if (input.hook_event_name !== 'PostToolUse') return {};
+	const { reader } = input.tool_input as { reader: string };
+	if (findReader(reader)?.shareAnswers) return {};
 	return { continue: false, stopReason: 'The reader answered the user' };
 }
 

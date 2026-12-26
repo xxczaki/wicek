@@ -66,7 +66,7 @@ Readers as the agent sees them: name, description, and in-cluster URL
 {{- $readers := list }}
 {{- range .Values.readers }}
 {{- $host := printf "%s-reader-%s.%s.svc.cluster.local" (include "wicek.fullname" $) .name $.Release.Namespace }}
-{{- $readers = append $readers (dict "name" .name "description" .description "host" $host "url" (printf "http://%s:8080" $host)) }}
+{{- $readers = append $readers (dict "name" .name "description" .description "host" $host "url" (printf "http://%s:8080" $host) "shareAnswers" (.shareAnswers | default false)) }}
 {{- end }}
 {{- toJson $readers }}
 {{- end }}

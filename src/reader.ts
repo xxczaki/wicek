@@ -44,7 +44,7 @@ const SYSTEM_CA_BUNDLE_PATH = '/etc/ssl/certs/ca-certificates.crt';
 
 const READER_RULES = `You answer the user's questions from the data source described below, using Bash (curl, jq).
 
-- Your answer goes straight to the user in Discord. The assistant that relays the questions never sees it.
+- Your answer goes to the user in Discord, directly or through the assistant that relays the questions.
 - Follow-ups in the same Discord conversation continue this session, so build on your earlier answers and keep the user's corrections. Questions are usually the user's own words.
 - All traffic goes through a credential broker that adds authentication. Never send auth headers. Don't contact any host other than the data source's, and don't call the Claude API yourself.${
 	READER_UPLOAD_KEYS.size > 0
