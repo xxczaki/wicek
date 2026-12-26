@@ -91,6 +91,15 @@ spec:
             - port: {{ .Values.accountBrowser.gatewayPort | quote }}
               protocol: TCP
     {{- end }}
+    {{- if .Values.kubernetes.enabled }}
+    # Kubernetes API, for kubectl through the broker
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: {{ .Values.kubernetes.apiPort | quote }}
+              protocol: TCP
+    {{- end }}
     {{- if .Values.telemetry.enabled }}
     # OTLP telemetry receiver
     - toEndpoints:

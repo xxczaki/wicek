@@ -95,6 +95,15 @@ broker:
     limits:
       memory: "256Mi"
       cpu: "300m"
+kubernetes:
+  # -- Let the agent use kubectl. The broker holds the service account's token, so this needs
+  # broker.enabled. The chart grants no permissions: bind roles to the service account yourself, and
+  # leave out Secrets, exec, and anything that creates or patches workloads.
+  # @section -- Kubernetes
+  enabled: false
+  # -- Port the API server listens on (the network policy sees it instead of the Service's 443)
+  # @section -- Kubernetes
+  apiPort: 6443
 telemetry:
   # -- Export Claude Code OpenTelemetry metrics and events (token usage, cost, tool calls)
   # @section -- Telemetry
