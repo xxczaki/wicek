@@ -30,9 +30,13 @@ env:
   # @section -- Bot
   allowedUserIds: ""
 webhooks:
-  # -- Port of the webhook HTTP server (/hooks/github, /hooks/grafana, /healthz)
+  # -- Port of the webhook HTTP server (/hooks/github, /hooks/grafana, /hooks/upload/health, /healthz)
   # @section -- Webhooks
   port: 8080
+  # -- Public keys (base64 DER) of the iPhones that may upload Apple Health data to
+  # /hooks/upload/health. The app in ios/ shows its key. When empty, uploads return 404.
+  # @section -- Webhooks
+  healthDeviceKeys: []
   service:
     # -- Expose the webhook port as a ClusterIP Service and allow ingress to it
     # from the Tailscale namespace
@@ -246,8 +250,6 @@ accountBrowser:
 # to the agent), prompt (the reader's instructions and API notes), hosts (broker host
 # entries, same format as broker.hosts), secrets (mounted into the broker at
 # /run/broker/<name>/, same format as broker.secrets), and optional memory and model.
-# Optional upload.deviceKeys (base64 DER public keys of device Secure Enclave keys) lets those
-# devices POST signed data to /hooks/upload/<name>. The reader keeps only the latest upload.
 # @section -- Readers
 readers: []
 readersDefaults:

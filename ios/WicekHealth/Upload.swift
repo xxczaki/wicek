@@ -5,8 +5,8 @@ enum UploadError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .status(401): "The server rejected this device. Is its key in the health reader's upload.deviceKeys?"
-        case .status(404): "The server has no health reader yet."
+        case .status(401): "The server rejected this device. Is its key in webhooks.healthDeviceKeys?"
+        case .status(404): "The server has no device keys yet."
         case .status(let code): "Upload failed with HTTP \(code)."
         }
     }

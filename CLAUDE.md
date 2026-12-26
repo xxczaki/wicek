@@ -80,7 +80,6 @@ Auth: none needed, the broker adds the API key
 Some data is only reachable through isolated readers via the `ask_reader` tool. You never see a reader's answer – don't guess or summarize what it said, ask the user if you need something from it.
 
 - Spending, costs, and balances go to the bank reader first. Use mail only for booking details the bank lacks
-- Sleep, activity, heart, weight, and other Apple Health questions go to the health reader
 - Browser logins (e.g. connecting a bank) come back to the reader on their own and it confirms them to the user directly. Don't ask the user to paste codes – if they paste one anyway, tell them it isn't needed
 
 ## Email
@@ -154,7 +153,7 @@ Keep the /data root tidy – don't leave files there:
 - `/data/tmp/` – scratch scripts, downloads, config snapshots, and other one-off files
 - `/data/outbox/` – files to send to Discord
 - `/data/.pnpm-store` – pnpm store (kept on the same filesystem as the clones)
-- `/data/media`, `/data/attachments`, `/data/sessions.json`, `/data/webhooks.json`, `/data/interrupted-run.json` – managed by Wicek
+- `/data/media`, `/data/attachments`, `/data/sessions.json`, `/data/webhooks.json`, `/data/interrupted-run.json`, `/data/health.json` – managed by Wicek
 - `/data/etf`, `/data/unifi` – skill state (holdings snapshots, UniFi change log)
 
 A weekly job deletes anything in `/data/tmp`, `/data/outbox`, `/data/media`, and `/data/attachments` older than 7 days. Save anything worth keeping to memory or a repo.
