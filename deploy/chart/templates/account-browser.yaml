@@ -173,7 +173,7 @@ spec:
 {{- if .Values.networkPolicy.enabled }}
 ---
 # Only Wicek may reach the MCP server and the login gateway. The browser may reach the web,
-# and the login mail server for emailed codes.
+# and the login mail server for login emails.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
