@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { mock, type TestContext, test } from 'node:test';
 import type { Item, ItemOverview } from '@1password/sdk';
-import type { Inbox } from './emailed-codes.ts';
 import { FillReports } from './fill-reports.ts';
+import type { Inbox } from './login-email.ts';
 import { Logins } from './logins.ts';
 import { createFillServer, createGateway } from './server.ts';
 import type { Vault } from './vault.ts';
@@ -203,7 +203,7 @@ test('ignores custom fields that look like built-in ones', async () => {
 	);
 });
 
-test('returns codes from the newest email the website sent', async () => {
+test('returns the newest email the website sent', async () => {
 	const now = Date.now();
 	const email = (uid: number, address: string, ageMs: number) => ({
 		uid,
@@ -223,7 +223,7 @@ test('returns codes from the newest email the website sent', async () => {
 			calls.push(uid);
 			return {
 				source: Buffer.from(
-					`Subject: Code\r\nContent-Type: text/html\r\n\r\n<style>a{color:#123456}</style><b>482913</b>&#8203; ${new Date().getFullYear()} 482913`,
+					`Subject: Code\r\nContent-Type: text/html\r\n\r\n<style>a{color:#123456}</style><p>Your code: <b>K7F-29Q</b></p><a href="https://check24.de/in">Sign in</a>`,
 				),
 			};
 		},
@@ -231,16 +231,17 @@ test('returns codes from the newest email the website sent', async () => {
 	} as unknown as Inbox;
 	const logins = new Logins(createVault().vault, async () => inbox);
 
-	const { codes, received } = await logins.emailedCodes('abc123');
-
-	assert.deepEqual(codes, ['482913']);
-	assert.equal(received, new Date(now - 30_000).toISOString());
+	assert.deepEqual(await logins.loginEmail('abc123'), {
+		subject: 'Code',
+		text: 'Your code: K7F-29Q\n\nSign in [https://check24.de/in]',
+		received: new Date(now - 30_000),
+	});
 	assert.deepEqual(calls, [['INBOX', { readOnly: true }], '2', 'logout']);
 });
 
 test('reports mail errors', async () => {
 	const { logins } = createVault();
-	await assert.rejects(logins.emailedCodes('abc123'), {
+	await assert.rejects(logins.loginEmail('abc123'), {
 		status: 502,
 		message: 'Reading mail failed: no inbox',
 	});

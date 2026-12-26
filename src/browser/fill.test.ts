@@ -26,8 +26,7 @@ test('returns once the login is in the page', async () => {
 		},
 	);
 	assert.deepEqual(steps, ['typed', [USERNAME, PASSWORD]]);
-	assert.equal(result.isError, undefined);
-	assert.equal(result.content.length, 2);
+	assert.equal(result, done);
 });
 
 test('reports a login that was not filled in', async () => {

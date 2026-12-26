@@ -40,13 +40,7 @@ export async function callAndFill(
 			`The login was not filled in: ${error}. The field may still hold the placeholder, so don't submit the form.`,
 		);
 	}
-	return {
-		...result,
-		content: [
-			...result.content,
-			{ type: 'text', text: 'The real login is in the page now.' },
-		],
-	};
+	return result;
 }
 
 function typedTexts({ arguments: args = {} }: ToolCall): string[] {

@@ -4,8 +4,8 @@ import type { HookInput } from '@anthropic-ai/claude-agent-sdk';
 import {
 	ACCOUNT_AGENT_NAME,
 	ACCOUNT_HOOKS,
-	loginPage,
 	releaseBrowser,
+	searchLogins,
 } from './logins.ts';
 
 const [guardAccountAccess] = ACCOUNT_HOOKS.PreToolUse?.[0].hooks ?? [];
@@ -113,25 +113,13 @@ test('keeps logins away from other agents', async () => {
 	);
 });
 
-test('searches and pages login metadata without exposing placeholders', () => {
-	const first = { item: 'a', title: 'Shop', domains: ['example.com'] };
-	const second = { ...first, item: 'b' };
-	const logins = [
-		second,
-		{ ...first, placeholders: { password: 'hidden' } },
-		{ item: 'c', title: 'Other', domains: [] },
-	];
-	assert.deepEqual(loginPage(logins, 'EXAMPLE', 0, 1), {
-		logins: [first],
-		total: 2,
-		nextOffset: 1,
-	});
-	assert.deepEqual(loginPage(logins, 'shop', 1, 1), {
-		logins: [second],
-		total: 2,
-		nextOffset: null,
-	});
-	assert.deepEqual(loginPage(logins, 'missing').logins, []);
+test('searches logins without exposing placeholders', () => {
+	const shop = { item: 'a', title: 'Shop', domains: ['example.com'] };
+	const other = { item: 'b', title: 'Other', domains: [] };
+	const logins = [{ ...shop, placeholders: { password: 'hidden' } }, other];
+	assert.deepEqual(searchLogins(logins), [shop, other]);
+	assert.deepEqual(searchLogins(logins, 'EXAMPLE'), [shop]);
+	assert.deepEqual(searchLogins(logins, 'missing'), []);
 });
 
 afterEach(() => releaseBrowser('session-1'));
