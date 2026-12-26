@@ -15,6 +15,7 @@ from datetime import datetime
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from mitmproxy import ctx, http, tls
+from mitmproxy.net.http import url
 from OpenSSL import SSL
 
 import logins
@@ -40,6 +41,9 @@ STRIPPED_REQUEST_HEADERS = (
     "x-csrf-token",
 )
 STRIPPED_RESPONSE_HEADERS = ("set-cookie", "x-csrf-token", "x-updated-csrf-token")
+
+# These read the request body. Requests with any other auth type are streamed.
+BUFFERED_AUTH_TYPES = ("claude", "imap", "logins", "unifi")
 
 
 @dataclass
@@ -114,10 +118,13 @@ class CredentialBroker:
 
     def tls_start_server(self, data: tls.TlsData):
         server = data.context.server
-        rule = self.rule_for(
-            server.sni or (server.address[0] if server.address else None)
-        )
-        if rule and rule.insecure_tls and data.ssl_conn is None:
+        rule = self.rule_for(server.address[0] if server.address else None)
+        if not rule:
+            return
+
+        # mitmproxy would copy the server name the client asked for
+        server.sni = server.address[0]
+        if rule.insecure_tls and data.ssl_conn is None:
             ctx.master.addons.get("tlsconfig").tls_start_server(data)
             data.ssl_conn.set_verify(SSL.VERIFY_NONE, None)
 
@@ -125,12 +132,23 @@ class CredentialBroker:
         if self.block_unlisted and not self.rule_for(flow.request.host):
             flow.response = not_allowed(flow.request.host)
 
+    async def requestheaders(self, flow: http.HTTPFlow):
+        rule = self.rule_for(flow.request.host)
+        if rule and rule.auth["type"] not in BUFFERED_AUTH_TYPES:
+            await self.prepare_request(rule, flow)
+            flow.request.stream = not flow.response
+
     async def request(self, flow: http.HTTPFlow):
         rule = self.rule_for(flow.request.host)
-        if not rule:
-            if self.block_unlisted and not flow.response:
-                flow.response = not_allowed(flow.request.host)
-            return
+        if rule and rule.auth["type"] in BUFFERED_AUTH_TYPES:
+            await self.prepare_request(rule, flow)
+        elif not rule and self.block_unlisted and not flow.response:
+            flow.response = not_allowed(flow.request.host)
+
+    async def prepare_request(self, rule: Rule, flow: http.HTTPFlow):
+        flow.request.host_header = url.hostport(
+            flow.request.scheme, flow.request.host, flow.request.port
+        )
 
         if rule.methods and flow.request.method not in rule.methods:
             flow.response = http.Response.make(
@@ -178,15 +196,18 @@ class CredentialBroker:
         flow.request.headers.update(await self.auth_headers(rule, flow))
 
     def responseheaders(self, flow: http.HTTPFlow):
+        if not flow.response:
+            return
         rule = self.rule_for(flow.request.host)
-        if not rule or not flow.response:
+        if not rule:
+            flow.response.stream = True
             return
 
-        content_type = flow.response.headers.get("content-type", "")
-        if content_type.startswith("text/event-stream"):
-            flow.response.stream = True
-        if flow.response.status_code != 401:
-            self.finish_response(rule, flow.response)
+        # After a UniFi 401, response() logs in again and replaces the response
+        if rule.auth["type"] == "unifi" and flow.response.status_code == 401:
+            return
+        flow.response.stream = True
+        self.finish_response(rule, flow.response)
 
     async def response(self, flow: http.HTTPFlow):
         rule = self.rule_for(flow.request.host)
