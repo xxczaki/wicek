@@ -6,7 +6,12 @@ const esbuildPluginPino = require('esbuild-plugin-pino');
 
 /** @type {import('esbuild').BuildOptions} */
 const buildOptions = {
-	entryPoints: ['src/index.ts', 'src/reader.ts', 'src/browser.ts'],
+	entryPoints: [
+		'src/index.ts',
+		'src/reader.ts',
+		'src/browser.ts',
+		'src/logins.ts',
+	],
 	bundle: true,
 	platform: 'node',
 	format: 'esm',
@@ -17,6 +22,8 @@ const buildOptions = {
 		'@modelcontextprotocol/sdk',
 		'pino',
 		'node-cron',
+		'@1password/sdk',
+		'imapflow',
 	],
 	plugins: [esbuildPluginPino({ transports: [] })],
 	outdir: 'dist',

@@ -54,13 +54,6 @@ export async function releaseBrowser(session: string) {
 
 const LOGINS_TOOLS = [
 	tool(
-		'get_login_quota',
-		'Check 1Password usage before bulk login work. Account requests are shared daily across service accounts. Token limits are hourly. Reset is in seconds.',
-		{},
-		() => requestGateway('/quota', {}),
-		READ_ONLY,
-	),
-	tool(
 		'list_logins',
 		'Search shared logins by title or domain. Pass the item id to account-browser for signed-in work. Use nextOffset to continue.',
 		{
@@ -125,7 +118,7 @@ const ACCOUNT_AGENT_TOOLS = [
 const ACCOUNT_AGENT_PROMPT = `You use websites logged in as the user and report back to the agent that delegated to you. You have browser tools, login tools, and download tools, nothing else.
 
 How to log in:
-- Use the delegated item id or search list_logins by title or domain. Call get_login with that id before browsing. It returns the account's domains and the placeholders to type as the username and password. A browser extension replaces them with the real values inside the page a moment after you type them, so a username field may then show the real value. Never ask for, read back, or repeat the real values. Login codes are fine to type, but don't repeat them in your report.
+- Use the delegated item id or search list_logins by title or domain. Call get_login with that id before browsing. It returns the account's domains and the placeholders to type as the username and password. Typing one puts the real value in the page before the tool returns, so a username field may then show it. If the tool says the login was not filled in, never submit the form: try once more, then report the reason. Never ask for, read back, or repeat the real values. Login codes are fine to type, but don't repeat them in your report.
 - Check whether you're already logged in before logging in.
 - If the site emails a code, wait a few seconds after it says the code was sent, then call get_login_code. Retry once if it returns no codes.
 - If the site asks for a code from an authenticator app, call get_login_otp and type the code right away, however the page lays out the field (one box, or one box per digit: click the first box and type the digits). If a "don't ask again on this device" box is offered, tick it. If get_login_otp says there's no authenticator, report that.
@@ -198,8 +191,7 @@ async function guardAccountAccess(input: HookInput): Promise<HookJSONOutput> {
 	if (!input.agent_id || input.agent_type !== ACCOUNT_AGENT_NAME) {
 		if (
 			!input.agent_id &&
-			(input.tool_name === `${LOGINS_TOOL_PREFIX}list_logins` ||
-				input.tool_name === `${LOGINS_TOOL_PREFIX}get_login_quota`)
+			input.tool_name === `${LOGINS_TOOL_PREFIX}list_logins`
 		)
 			return {};
 		if (
