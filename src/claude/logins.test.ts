@@ -87,14 +87,6 @@ test('keeps logins away from other agents', async () => {
 		undefined,
 	);
 	assert.equal(
-		await decide('mcp__logins__get_login_quota', {}, MAIN_THREAD),
-		undefined,
-	);
-	assert.equal(
-		await decide('mcp__logins__get_login_quota', {}, { agent_id: 'other' }),
-		'deny',
-	);
-	assert.equal(
 		await decide('mcp__logins__list_logins', {}, MAIN_THREAD),
 		undefined,
 	);

@@ -18,12 +18,26 @@ async function fillPlaceholder(event) {
 
 	pendingFields.add(field);
 	try {
-		const value = await chrome.runtime.sendMessage({ type: 'fill', placeholder });
-		if (value !== null && field.value.trim() === placeholder) {
-			setValue(field, value);
-		}
+		const error = await fill(field, placeholder);
+		await chrome.runtime.sendMessage({ type: 'filled', placeholder, error });
 	} finally {
 		pendingFields.delete(field);
+	}
+}
+
+/** Returns what went wrong, or undefined. */
+async function fill(field, placeholder) {
+	const { value, error } = await chrome.runtime.sendMessage({
+		type: 'fill',
+		placeholder,
+	});
+	if (error) return error;
+	if (field.value.trim() !== placeholder || !field.isConnected) {
+		return 'The field changed before it could be filled';
+	}
+	setValue(field, value);
+	if (['', placeholder].includes(field.value.trim())) {
+		return 'The page removed the filled value';
 	}
 }
 
@@ -33,7 +47,7 @@ async function attachLoginFile(event) {
 	event.preventDefault();
 
 	const file = await chrome.runtime.sendMessage({ type: 'file' });
-	if (file === null) return;
+	if (file.error) return;
 	const bytes = Uint8Array.from(atob(file.data), (character) =>
 		character.charCodeAt(0),
 	);

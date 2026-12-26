@@ -67,7 +67,7 @@ Raspberry Pi (hosts the K3s cluster, Tailscale SSH auth): `ssh xxczaki@raspberry
 
 ## GitHub
 
-`gh` CLI available. Account: xxczaki. Scopes: repo, workflow, read:org, read:user.
+`gh` CLI available, for the repos of xxczaki. The broker adds a GitHub App token, not a user's, so `GET /user` returns 403.
 
 ## Grafana Cloud
 
