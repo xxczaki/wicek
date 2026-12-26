@@ -242,6 +242,8 @@ accountBrowser:
 # to the agent), prompt (the reader's instructions and API notes), hosts (broker host
 # entries, same format as broker.hosts), secrets (mounted into the broker at
 # /run/broker/<name>/, same format as broker.secrets), and optional memory and model.
+# Optional shareAnswers: true returns the answers to the agent instead. Only use it for data
+# no third party can write to, since the agent can act.
 # Optional upload.deviceKeys (base64 DER public keys of device Secure Enclave keys) lets those
 # devices POST signed data to /hooks/upload/<name>. The reader keeps only the latest upload.
 # @section -- Readers

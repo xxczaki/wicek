@@ -100,6 +100,8 @@ A reader answers questions about one untrusted data source (e.g. bank transactio
 
 Readers whose API needs a browser login get a redirect URL, `READER_CALLBACK_URL` (`<webhooks host>/hooks/callback/<reader>`). The reader saves a random `state` to `<state dir>/pending-callback` before handing out the login link. When the browser comes back, the webhook server shows a static page and forwards the query to the reader's `POST /callback`, which compares `state` in code (constant time, single use) before the model sees anything. The answer goes to the conversation that last asked that reader (in memory, else the owner's DMs). Without a matching state the public route does nothing.
 
+A reader with `shareAnswers: true` returns its answers to the main agent instead, which can combine them with other data. That's only for data no third party can write to, such as Apple Health from your own phone: the agent can act on what it reads, and what it sees could leak.
+
 After changing Kata, Cilium, or the broker, run `scripts/check-readers.sh` (it takes `kubectl` options such as `--context`) to check that every reader still answers and is still isolated.
 
 The reader fetches the broker's CA from `http://mitm.it/cert/pem` through the broker before each question, since the broker generates a new one when it restarts. Its system prompt is the shared rules in `src/reader.ts`, the reader's own prompt mounted at `READER_PROMPT_PATH`, and `<state dir>/notes.md` – facts the user stated, never API data. It keeps state in `READER_STATE_DIR`.

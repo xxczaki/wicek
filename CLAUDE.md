@@ -77,10 +77,10 @@ Auth: none needed, the broker adds the API key
 
 ## Readers
 
-Some data is only reachable through isolated readers via the `ask_reader` tool. You never see a reader's answer – don't guess or summarize what it said, ask the user if you need something from it.
+Some data is only reachable through isolated readers via the `ask_reader` tool. Unless its description says you see its answer, a reader answers the user directly – don't guess or summarize what it said, ask the user if you need something from it.
 
 - Spending, costs, and balances go to the bank reader first. Use mail only for booking details the bank lacks
-- Sleep, activity, heart, weight, and other Apple Health questions go to the health reader
+- Sleep, activity, heart, weight, and other Apple Health questions go to the health reader. When you see its answers, don't put health data in memory, repos, or requests to other services
 - Browser logins (e.g. connecting a bank) come back to the reader on their own and it confirms them to the user directly. Don't ask the user to paste codes – if they paste one anyway, tell them it isn't needed
 
 ## Email
