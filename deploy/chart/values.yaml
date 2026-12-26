@@ -214,10 +214,10 @@ accountBrowser:
   # -- Port of the account browser's MCP server
   # @section -- Account Browser
   mcpPort: 8931
-  # -- Port of the account browser's login gateway (list_logins, get_login_email, get_login_otp)
+  # -- Port of the account browser's login gateway, used by Wicek's login and mail tools
   # @section -- Account Browser
   gatewayPort: 3128
-  # -- Where the login service finds the logins and login emails: `vault`, `tokenFile`,
+  # -- Where the login service finds the logins and the mail: `vault`, `tokenFile`,
   # `mailServer`, `mailUsernameFile`, `mailPasswordFile`. Its secrets live only in the account
   # browser pod.
   # @section -- Account Browser
@@ -279,7 +279,7 @@ networkPolicy:
   # Cilium CNI). Use "cilium" to restrict egress to specific domains.
   # @section -- Network Policy
   provider: standard
-  # -- Extra TCP egress ports, e.g. 993 for the broker's IMAP mail gateway. "standard" allows them to any host,
+  # -- Extra TCP egress ports. "standard" allows them to any host,
   # "cilium" only to allowedFQDNs and allowedCIDRs.
   # @section -- Network Policy
   extraEgressPorts: []

@@ -10,7 +10,7 @@ import {
 import { z } from 'zod';
 import logger from '../utils/logger.ts';
 import { DOWNLOAD_TOOLS } from './downloads.ts';
-import { getThroughProxy } from './mail.ts';
+import { askGateway, textResult } from './gateway.ts';
 import { WORK_BROWSER_TOOL_PREFIX } from './work-browser.ts';
 
 export const ACCOUNT_AGENT_NAME = 'account-browser';
@@ -18,8 +18,6 @@ export const ACCOUNT_AGENT_NAME = 'account-browser';
 const LOGINS_SERVER_NAME = 'logins';
 const LOGINS_TOOL_PREFIX = `mcp__${LOGINS_SERVER_NAME}__`;
 const LOGINS_GATEWAY_HOST = 'logins.broker';
-const LOGINS_GATEWAY_URL = `http://${LOGINS_GATEWAY_HOST}`;
-const LOGINS_GATEWAY_PROXY = process.env.LOGINS_GATEWAY_PROXY;
 const ACCOUNT_AGENT_MAX_TURNS = 80;
 const ACCOUNT_BROWSER_SERVER_NAME = 'account-browser';
 const ACCOUNT_BROWSER_MCP_URL = process.env.ACCOUNT_BROWSER_MCP_URL;
@@ -76,14 +74,14 @@ const LOGINS_TOOLS = [
 		'get_login_email',
 		'Get the newest email the website sent in the last 10 minutes, for a login code or sign-in link.',
 		{ item: z.string().describe('Item id from list_logins') },
-		({ item }) => requestGateway('/email', { item }),
+		({ item }) => askGateway(LOGINS_GATEWAY_HOST, '/email', { item }),
 		READ_ONLY,
 	),
 	tool(
 		'get_login_otp',
 		"Get the current code from the login's authenticator app in 1Password. Codes change every 30 seconds, so type it right away.",
 		{ item: z.string().describe('Item id from list_logins') },
-		({ item }) => requestGateway('/otp', { item }),
+		({ item }) => askGateway(LOGINS_GATEWAY_HOST, '/otp', { item }),
 		READ_ONLY,
 	),
 	...DOWNLOAD_TOOLS,
@@ -246,29 +244,12 @@ export function searchLogins(logins: Omit<Login, 'sites'>[], query = '') {
 }
 
 async function withLogins(select: (logins: Login[]) => object | undefined) {
-	const result = await requestGateway('/list', {});
+	const result = await askGateway(LOGINS_GATEWAY_HOST, '/list');
 	if (result.isError) return result;
 	const selected = select(JSON.parse(result.content[0].text).logins);
 	return selected
-		? textResult(JSON.stringify(selected), false)
+		? textResult(JSON.stringify(selected))
 		: textResult('Login not found', true);
-}
-
-async function requestGateway(path: string, params: Record<string, string>) {
-	const url = new URL(path, LOGINS_GATEWAY_URL);
-	for (const [name, value] of Object.entries(params)) {
-		url.searchParams.set(name, value);
-	}
-	try {
-		const { status, body } = await getThroughProxy(
-			url,
-			LOGINS_GATEWAY_PROXY ? new URL(LOGINS_GATEWAY_PROXY) : undefined,
-		);
-		return textResult(body.toString('utf8'), status !== 200);
-	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
-		return textResult(`Login gateway unreachable: ${message}`, true);
-	}
 }
 
 function isLoginUrl(toolInput: unknown): boolean {
@@ -291,10 +272,6 @@ function isLoginUrl(toolInput: unknown): boolean {
 
 function mentions(toolInput: unknown, text: string): boolean {
 	return (JSON.stringify(toolInput) ?? '').includes(text);
-}
-
-function textResult(text: string, isError: boolean) {
-	return { content: [{ type: 'text' as const, text }], isError };
 }
 
 function deny(reason: string): HookJSONOutput {
