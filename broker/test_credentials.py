@@ -10,7 +10,10 @@ import pytest
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from mitmproxy import http
+from mitmproxy.options import Options
+from mitmproxy.proxy.context import Context
 from mitmproxy.test import taddons, tflow
+from mitmproxy.tls import TlsData
 from mitmproxy.websocket import WebSocketData, WebSocketMessage
 from wsproto.frame_protocol import Opcode
 
@@ -40,8 +43,13 @@ def make_flow(
 
 
 def run(broker: CredentialBroker, hook: str, flow: http.HTTPFlow):
+    async def call():
+        if hook == "request":
+            await broker.requestheaders(flow)
+        await getattr(broker, hook)(flow)
+
     with taddons.context(broker):
-        asyncio.run(getattr(broker, hook)(flow))
+        asyncio.run(call())
 
 
 def test_injects_bearer_and_strips_client_credentials(secret):
@@ -163,6 +171,49 @@ def test_ignores_a_spoofed_host_header(secret):
     assert "authorization" not in flow.request.headers
 
 
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [
+        ("https://api.github.com/user", "api.github.com"),
+        ("http://api.github.com:8123/user", "api.github.com:8123"),
+    ],
+)
+def test_sends_the_real_host_with_the_credentials(secret, target, expected):
+    broker = CredentialBroker(
+        [
+            Rule(
+                host="api.github.com",
+                auth={"type": "bearer", "tokenFile": secret("github", "ghp_real")},
+            )
+        ]
+    )
+    flow = make_flow(target, headers={"host": "attacker.example"})
+
+    run(broker, "request", flow)
+
+    assert flow.request.headers["host"] == expected
+
+
+def test_asks_the_upstream_for_the_real_server_name(secret):
+    broker = CredentialBroker(
+        [
+            Rule(
+                host="api.github.com",
+                auth={"type": "bearer", "tokenFile": secret("github", "ghp_real")},
+            )
+        ]
+    )
+    server = tflow.tserver_conn()
+    server.address = ("api.github.com", 443)
+    server.sni = "attacker.example"
+    context = Context(tflow.tclient_conn(), Options())
+    context.server = server
+
+    broker.tls_start_server(TlsData(server, context))
+
+    assert server.sni == "api.github.com"
+
+
 def test_injects_basic_auth_for_wildcard_hosts(secret):
     broker = CredentialBroker(
         [
@@ -201,6 +252,7 @@ def test_rejects_methods_outside_the_allowlist(secret):
     run(broker, "request", flow)
 
     assert flow.response.status_code == 405
+    assert not flow.request.stream
 
 
 def test_rejects_paths_outside_the_allowlist(secret):
@@ -473,7 +525,43 @@ def test_host_pattern_matches_wildcards_with_ports():
     assert not pattern.match("icloud.com.evil.example:443")
 
 
-def test_streams_server_sent_events_and_strips_headers_up_front(secret):
+@pytest.mark.parametrize(
+    ("auth_type", "streamed"), [("bearer", True), ("claude", False)]
+)
+def test_streams_uploads_unless_the_broker_reads_the_body(secret, auth_type, streamed):
+    broker = CredentialBroker(
+        [
+            Rule(
+                host="api.example.com",
+                auth={"type": auth_type, "tokenFile": secret("token", "real")},
+            )
+        ]
+    )
+    flow = make_flow("https://api.example.com/upload", method="POST")
+
+    with taddons.context(broker):
+        asyncio.run(broker.requestheaders(flow))
+
+    assert flow.request.stream is streamed
+    assert ("authorization" in flow.request.headers) is streamed
+
+
+@pytest.mark.parametrize(
+    ("auth_type", "status", "streamed"),
+    [("unifi", 200, True), ("unifi", 401, False), ("bearer", 401, True)],
+)
+def test_streams_responses_except_an_expired_unifi_session(auth_type, status, streamed):
+    broker = CredentialBroker([Rule(host="10.10.10.1", auth={"type": auth_type})])
+    flow = make_flow("https://10.10.10.1/")
+    flow.response = http.Response.make(status)
+
+    with taddons.context(broker):
+        broker.responseheaders(flow)
+
+    assert flow.response.stream is streamed
+
+
+def test_strips_response_headers_before_streaming(secret):
     broker = CredentialBroker(
         [
             Rule(
@@ -483,9 +571,7 @@ def test_streams_server_sent_events_and_strips_headers_up_front(secret):
         ]
     )
     flow = make_flow("http://homeassistant.local:8123/mcp_server/sse")
-    flow.response = http.Response.make(
-        200, b"", {"content-type": "text/event-stream", "set-cookie": "a=b"}
-    )
+    flow.response = http.Response.make(200, b"", {"set-cookie": "a=b"})
 
     with taddons.context(broker):
         broker.responseheaders(flow)
