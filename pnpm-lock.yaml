@@ -215,9 +215,6 @@ importers:
       pino:
         specifier: ^10.4.0
         version: 10.4.0
-      postal-mime:
-        specifier: ^4.3.0
-        version: 4.3.0
       tldts:
         specifier: ^7.6.10
         version: 7.6.10
@@ -1191,10 +1188,6 @@ packages:
   pkce-challenge@5.0.1:
     resolution: {integrity: sha512-wQ0b/W4Fr01qtpHlqSqspcj3EhBvimsdh0KlHhH8HRZnMsEa0ea2fTULOXOS9ccQr3om+GcGRk4e+isrZWV8qQ==}
     engines: {node: '>=16.20.0'}
-
-  postal-mime@4.3.0:
-    resolution: {integrity: sha512-RWFFAuKoC0VT8o13xIEwZSUO96xF3/H0Ig1rZ9hJX/RVU4BTWihTYrSR7zGbZHzIfEJPutFb6ideC7n+w3oA+A==}
-    engines: {node: '>=20'}
 
   process-warning@5.0.0:
     resolution: {integrity: sha512-a39t9ApHNx2L4+HBnQKqxxHNs1r7KF+Intd8Q/g1bUh6q0WIp9voPXJ/x0j+ZL45KF1pJd9+q2jLIRMfvEshkA==}
@@ -2225,8 +2218,6 @@ snapshots:
       thread-stream: 4.0.0
 
   pkce-challenge@5.0.1: {}
-
-  postal-mime@4.3.0: {}
 
   process-warning@5.0.0: {}
 

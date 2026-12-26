@@ -9,27 +9,41 @@ import logger from '../utils/logger.ts';
 import type { FillReports } from './fill-reports.ts';
 import { HttpError } from './http-error.ts';
 import type { Logins } from './logins.ts';
+import type { Mail } from './mail.ts';
 
-const GATEWAY_HOST = 'logins.broker';
+const LOGINS_HOST = 'logins.broker';
+const MAIL_HOST = 'imap.broker';
 // The ID of our own extension in chromium/extension/. Chrome derives it from the `key` in the manifest.
 const EXTENSION_ORIGIN = 'chrome-extension://eajfecbeimkiabplgnijkincnflnapmd';
 const FILL_TIMEOUT_MS = 25_000; // 25 seconds, a bit longer than a 1Password read may take
 
-/** Read-only endpoints for Wicek's login tools. They never return a username or password. */
-export function createGateway(logins: Logins): Server {
-	return serve(async (request) => {
-		// Wicek's hooks look for this name to keep other agents away
-		if (request.headers.host !== GATEWAY_HOST) {
-			throw new HttpError(403, 'Unknown host');
-		}
+/** Read-only endpoints for Wicek's login and mail tools. They never return a username or password. */
+export function createGateway(logins: Logins, mail: Mail): Server {
+	return serve(async (request, response) => {
 		if (request.method !== 'GET') {
 			throw new HttpError(405, 'The login gateway is read-only');
 		}
 		const { pathname, searchParams } = parseUrl(request);
-		const item = searchParams.get('item') ?? '';
-		if (pathname === '/list') return { logins: await logins.list() };
-		if (pathname === '/email') return logins.loginEmail(item);
-		if (pathname === '/otp') return logins.oneTimeCode(item);
+		const params = Object.fromEntries(searchParams);
+		const { item = '' } = params;
+		// Wicek's hooks look for these names to keep other agents away
+		switch (`${request.headers.host}${pathname}`) {
+			case `${LOGINS_HOST}/list`:
+				return { logins: await logins.list() };
+			case `${LOGINS_HOST}/email`:
+				return mail.newestFrom(await logins.emailSites(item));
+			case `${LOGINS_HOST}/otp`:
+				return logins.oneTimeCode(item);
+			case `${MAIL_HOST}/folders`:
+				return mail.folders();
+			case `${MAIL_HOST}/search`:
+				return mail.search(params);
+			case `${MAIL_HOST}/message`:
+				return mail.message(params);
+			case `${MAIL_HOST}/attachment`:
+				await mail.sendAttachment(params, response);
+				return;
+		}
 		throw new HttpError(404, `Unknown endpoint ${pathname}`);
 	});
 }
@@ -78,11 +92,22 @@ export function createFillServer(
 	});
 }
 
-function serve(answer: (request: IncomingMessage) => Promise<object>): Server {
+/** Sends the answer as JSON, unless the handler already sent a response itself. */
+function serve(
+	answer: (
+		request: IncomingMessage,
+		response: ServerResponse,
+	) => Promise<object | undefined>,
+): Server {
 	return createServer(async (request, response) => {
 		try {
-			respond(response, 200, await answer(request));
+			const body = await answer(request, response);
+			if (body) respond(response, 200, body);
 		} catch (error) {
+			if (response.headersSent) {
+				logger.error({ err: error }, 'Sending a response failed');
+				return response.destroy();
+			}
 			if (error instanceof HttpError) {
 				return respond(response, error.status, { error: error.message });
 			}
@@ -93,7 +118,7 @@ function serve(answer: (request: IncomingMessage) => Promise<object>): Server {
 }
 
 function parseUrl({ url }: IncomingMessage): URL {
-	return new URL(url ?? '/', `http://${GATEWAY_HOST}`);
+	return new URL(url ?? '/', 'http://localhost');
 }
 
 async function readJson(

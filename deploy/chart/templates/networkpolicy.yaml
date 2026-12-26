@@ -42,7 +42,7 @@ spec:
         - port: 80
           protocol: TCP
     {{- with .Values.networkPolicy.extraEgressPorts }}
-    # Extra ports, e.g. IMAP for the broker's mail gateway
+    # Extra ports
     - ports:
         {{- range . }}
         - port: {{ . }}

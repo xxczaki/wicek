@@ -62,7 +62,6 @@ Only hosts listed in the config are intercepted. Everything else is tunneled thr
 - `google-service-account` – `Authorization: Bearer` with an access token for `scopes`, exchanged for an RS256 JWT signed with the service account JSON key in `keyFile` and cached until 5 minutes before it expires
 - `github-app` – a GitHub App installation token, minted with an RS256 JWT signed with `privateKeyFile` (issuer from `clientIdFile`) for the installation in `installationIdFile`, cached until 5 minutes before it expires. `Authorization: Bearer` by default, or `Basic` with `x-access-token` when `scheme` is `basic` (for git over HTTPS). Optional `apiUrl`
 - `unifi` – logs in with `usernameFile`/`passwordFile`, keeps the `TOKEN` cookie and CSRF token, logs in again after a 401
-- `imap` – the broker answers the request itself as a read-only mail gateway for `server` (port 993), logging in with `usernameFile`/`passwordFile`. Endpoints: `GET /folders`, `/search` (`folder`, `from`, `to`, `subject`, `text`, `since`, `before`, `unseen`, `limit`) `/message` (`folder`, `uid`) and `/attachment` (`folder`, `uid`, `index`, raw bytes up to 25 MB). It opens folders with `EXAMINE` and fetches with `BODY.PEEK`, so it can't change the mailbox or mark messages as read. Use a made-up host such as `http://imap.broker`
 
 Optional per host: `methods` (allowlist), `paths` (glob allowlist, matched without the query string; other paths get a 403) and `insecureTls` (self-signed upstreams). Top-level `"blockUnlisted": true` rejects every host not in the list instead of tunneling it. Hosts may use a leading `*.` wildcard. The config is read from `BROKER_CONFIG` (default `/etc/broker/config.json`):
 
@@ -77,7 +76,9 @@ Optional per host: `methods` (allowlist), `paths` (glob allowlist, matched witho
 }
 ```
 
-Mail is quarantined from the main agent. The gateway's tools (`src/claude/mail.ts`) belong to a `mail-reader` subagent that can't use anything else, and hooks stop every other agent and tool from reaching them or the gateway. Email can carry prompt injection, so its text only reaches an agent that can't act on it, and the main agent gets summaries.
+Mail is read by the login service (`src/logins/mail.ts`) in the account browser's pod, which already needs the mailbox for login emails, so mail needs `accountBrowser.enabled`. It opens folders read-only, so it can't change the mailbox or mark messages as read. It returns the whole text of an email and streams attachments.
+
+Mail is quarantined from the main agent. The mail tools (`src/claude/mail.ts`) belong to a `mail-reader` subagent that can't use anything else, and hooks stop every other agent and tool from reaching them or the login service. Email can carry prompt injection, so its text only reaches an agent that can't act on it, and the main agent gets summaries.
 
 The CA is generated once per pod in a sidecar-only volume. Only the certificate (`/run/broker-ca/ca.pem`) and a system bundle that includes it (`bundle.pem`) are shared with the agent. The sidecar also runs `ssh-agent` on `SSH_AUTH_SOCK` with the keys in `SSH_KEY_FILES` (space-separated), so the agent can use SSH keys without reading them.
 
