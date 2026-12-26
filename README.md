@@ -57,6 +57,7 @@ Only hosts listed in the config are intercepted. Everything else is tunneled thr
 - `bearer` – `Authorization: Bearer <tokenFile>`
 - `claude` – `bearer` for the Claude API that forwards only plain `POST /v1/messages` calls. It refuses MCP servers, Anthropic's own tools (web fetch, web search), and images or documents by URL, because Anthropic's servers would contact other hosts for them, out of reach of the network policy. Readers use it
 - `basic` – `Authorization: Basic` from `username` or `usernameFile`, plus `passwordFile`
+- `api-key` – `X-API-Key: <tokenFile>`, e.g. for a UniFi console
 - `home-assistant` – `bearer`, plus the `access_token` in the WebSocket `auth` message
 - `enable-banking` – `Authorization: Bearer` with a short-lived RS256 JWT signed with `privateKeyFile`, its `kid` read from `applicationIdFile`
 - `google-service-account` – `Authorization: Bearer` with an access token for `scopes`, exchanged for an RS256 JWT signed with the service account JSON key in `keyFile` and cached until 5 minutes before it expires
