@@ -1,7 +1,6 @@
 import type { Item } from '@1password/sdk';
 import logger from '../utils/logger.ts';
 import { HttpError } from './http-error.ts';
-import { findLoginEmail, type Inbox } from './login-email.ts';
 import type { Vault } from './vault.ts';
 import {
 	canFill,
@@ -29,13 +28,11 @@ interface Login {
 /** The logins in the shared 1Password vault. The account allows 1,000 reads a day, so reads are cached. */
 export class Logins {
 	#vault: Vault;
-	#openInbox: () => Promise<Inbox>;
 	#inventory = new ExpiringSlot<Login[]>(INVENTORY_TTL_MS);
 	#item = new ExpiringSlot<Item>(ITEM_TTL_MS);
 
-	constructor(vault: Vault, openInbox: () => Promise<Inbox>) {
+	constructor(vault: Vault) {
 		this.#vault = vault;
-		this.#openInbox = openInbox;
 	}
 
 	/** Never includes usernames or passwords, so agents may see it. */
@@ -112,29 +109,15 @@ export class Logins {
 		return { code };
 	}
 
-	async loginEmail(id: string) {
-		assertItemId(id);
+	/** Whose emails may be read to log in with this login. */
+	async emailSites(id: string): Promise<string[]> {
 		const login = (await this.#loadInventory()).find(
 			(entry) => entry.id === id,
 		);
 		if (!login) throw new HttpError(404, 'Login not found');
-		const sites = login.websites
+		return login.websites
 			.filter(({ behavior }) => behavior !== 'Never')
 			.map(({ url }) => siteOf(url.hostname));
-		let inbox: Inbox | undefined;
-		let email: Awaited<ReturnType<typeof findLoginEmail>>;
-		try {
-			inbox = await this.#openInbox();
-			email = await findLoginEmail(inbox, sites);
-		} catch (error) {
-			throw new HttpError(502, `Reading mail failed: ${describe(error)}`);
-		} finally {
-			await inbox?.logout().catch(() => inbox?.close());
-		}
-		if (!email) {
-			throw new HttpError(404, 'No email from this website in 10 minutes');
-		}
-		return email;
 	}
 
 	#loadInventory(): Promise<Login[]> {
@@ -187,8 +170,4 @@ function assertItemId(id: string) {
 	if (!ITEM_ID.test(id)) {
 		throw new HttpError(400, 'item must be an id from list_logins');
 	}
-}
-
-function describe(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
 }

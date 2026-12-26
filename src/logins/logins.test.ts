@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
+import { Readable } from 'node:stream';
 import { mock, type TestContext, test } from 'node:test';
 import type { Item, ItemOverview } from '@1password/sdk';
+import { askGateway, getFromGateway } from '../claude/gateway.ts';
 import { FillReports } from './fill-reports.ts';
-import type { Inbox } from './login-email.ts';
 import { Logins } from './logins.ts';
+import { type Inbox, Mail } from './mail.ts';
 import { createFillServer, createGateway } from './server.ts';
 import type { Vault } from './vault.ts';
 
@@ -12,8 +14,6 @@ const EXTENSION = 'chrome-extension://eajfecbeimkiabplgnijkincnflnapmd';
 const USERNAME = 'WICEK_LOGIN_abc123_USERNAME@wicek.invalid';
 const PASSWORD = 'WICEK_LOGIN_abc123_PASSWORD';
 const PAGE = 'https://www.check24.de/login';
-
-const openNoInbox = () => Promise.reject(new Error('no inbox'));
 
 type SavedUrl = [url: string, behavior?: string];
 
@@ -68,7 +68,7 @@ function createVault({
 		},
 		readFile: async () => Buffer.from('\x30\x82pfx', 'latin1'),
 	};
-	return { vault, calls, logins: new Logins(vault, openNoInbox) };
+	return { vault, calls, logins: new Logins(vault) };
 }
 
 const behaviorCases: [SavedUrl[], string, boolean][] = [
@@ -188,7 +188,7 @@ test('tries again after a failed read', async () => {
 	const { vault, calls } = createVault();
 	const list = mock.fn(vault.list);
 	list.mock.mockImplementationOnce(() => Promise.reject(new Error('down')));
-	const logins = new Logins({ ...vault, list }, openNoInbox);
+	const logins = new Logins({ ...vault, list });
 	await assert.rejects(logins.list(), /down/);
 	assert.equal((await logins.list()).length, 1);
 	assert.deepEqual(calls, ['list']);
@@ -203,45 +203,136 @@ test('ignores custom fields that look like built-in ones', async () => {
 	);
 });
 
-test('returns the newest email the website sent', async () => {
-	const now = Date.now();
-	const email = (uid: number, address: string, ageMs: number) => ({
-		uid,
-		envelope: { from: [{ address }], date: new Date(now - ageMs) },
-	});
+function createInbox(
+	messages: object[],
+	bodyStructure: object = { type: 'text/plain' },
+	contents: Record<string, string> = {},
+) {
 	const calls: unknown[] = [];
 	const inbox = {
 		mailboxOpen: async (...args: unknown[]) => calls.push(args),
-		search: async () => [1, 2, 3, 4],
-		fetchAll: async () => [
-			email(1, 'login@mail.check24.de', 60_000),
-			email(2, 'login@mail.check24.de', 30_000),
-			email(3, 'login@evil.example', 10_000),
-			email(4, 'login@check24.de', 20 * 60_000),
-		],
-		fetchOne: async (uid: string) => {
-			calls.push(uid);
-			return {
-				source: Buffer.from(
-					`Subject: Code\r\nContent-Type: text/html\r\n\r\n<style>a{color:#123456}</style><p>Your code: <b>K7F-29Q</b></p><a href="https://check24.de/in">Sign in</a>`,
-				),
-			};
+		search: async (criteria: object) => {
+			calls.push(criteria);
+			return messages.map((_, index) => index + 1);
 		},
+		fetchAll: async () =>
+			messages.map((envelope, index) => ({ uid: index + 1, envelope })),
+		fetchOne: async (uid: string) => {
+			const envelope = messages[Number(uid) - 1];
+			return envelope && { uid: Number(uid), envelope, bodyStructure };
+		},
+		download: async (_uid: string, part: string) =>
+			part in contents
+				? { meta: {}, content: Readable.from([Buffer.from(contents[part])]) }
+				: {},
 		logout: async () => calls.push('logout'),
 	} as unknown as Inbox;
-	const logins = new Logins(createVault().vault, async () => inbox);
+	return { mail: new Mail(async () => inbox), calls };
+}
 
-	assert.deepEqual(await logins.loginEmail('abc123'), {
-		subject: 'Code',
-		text: 'Your code: K7F-29Q\n\nSign in [https://check24.de/in]',
-		received: new Date(now - 30_000),
+test('returns the newest email the website sent', async () => {
+	const now = Date.now();
+	const sent = (address: string, ageMs: number) => ({
+		from: [{ address }],
+		date: new Date(now - ageMs),
 	});
-	assert.deepEqual(calls, [['INBOX', { readOnly: true }], '2', 'logout']);
+	const { mail } = createInbox(
+		[
+			sent('login@mail.check24.de', 60_000),
+			sent('login@mail.check24.de', 30_000),
+			sent('login@evil.example', 10_000),
+			sent('login@check24.de', 20 * 60_000),
+		],
+		{ type: 'text/html' },
+		{
+			1: '<style>a{color:#123456}</style><p>Your code: <b>K7F-29Q</b></p><a href="https://check24.de/in">Sign in</a>',
+		},
+	);
+	const sites = await createVault().logins.emailSites('abc123');
+
+	const { uid, text } = await mail.newestFrom(sites);
+	assert.equal(uid, 2);
+	assert.equal(text, 'Your code: K7F-29Q\n\nSign in [https://check24.de/in]');
+	await assert.rejects(mail.newestFrom(['other.example']), { status: 404 });
+});
+
+test('searches and reads mail without changing it', async () => {
+	const envelope = {
+		subject: 'Invoice',
+		from: [{ name: 'Alice', address: 'alice@example.com' }],
+		to: [{ address: 'me@icloud.com' }, { address: 'bob@example.com' }],
+	};
+	const { mail, calls } = createInbox(
+		[envelope],
+		{
+			type: 'multipart/mixed',
+			childNodes: [
+				{
+					type: 'multipart/alternative',
+					childNodes: [
+						{ part: '1.1', type: 'text/plain' },
+						{ part: '1.2', type: 'text/html' },
+					],
+				},
+				{
+					part: '2',
+					type: 'application/pdf',
+					disposition: 'attachment',
+					dispositionParameters: { filename: '10.pdf' },
+					size: 8,
+				},
+				{ part: '3', type: 'text/html' },
+			],
+		},
+		{ 1.1: 'plain', 1.2: '<p>Attached.</p>', 2: '%PDF-1.7', 3: 'Bye' },
+	);
+
+	const { total, messages } = await mail.search({
+		from: 'alice',
+		folder: 'Archive',
+		unseen: 'true',
+	});
+	assert.equal(total, 1);
+	assert.equal(messages[0].from, 'Alice <alice@example.com>');
+	assert.equal(messages[0].to, 'me@icloud.com, bob@example.com');
+	assert.deepEqual(calls, [
+		['Archive', { readOnly: true }],
+		{ all: true, from: 'alice', seen: false },
+		'logout',
+	]);
+
+	const { text, attachments } = await mail.message({ uid: '1' });
+	assert.equal(text, 'Attached.\n\nBye');
+	assert.deepEqual(attachments, [
+		{ part: '2', filename: '10.pdf', contentType: 'application/pdf', bytes: 8 },
+	]);
+	await assert.rejects(mail.message({ uid: '5' }), { status: 404 });
+	assert.deepEqual(calls.at(-2), ['INBOX', { readOnly: true }]);
+});
+
+test('sends attachments to Wicek', async (context) => {
+	const { mail } = createInbox([], undefined, { 2: '%PDF-1.7' });
+	const gateway = createGateway(createVault().logins, mail);
+	await new Promise<void>((resolve) => gateway.listen(0, '127.0.0.1', resolve));
+	context.after(() => gateway.close());
+	const { port } = gateway.address() as AddressInfo;
+	const get = (part: string) =>
+		getFromGateway(
+			'imap.broker',
+			'/attachment',
+			{ uid: 1, part },
+			`http://127.0.0.1:${port}`,
+		);
+
+	const { status, body } = await get('2');
+	assert.equal(status, 200);
+	assert.equal(body.toString(), '%PDF-1.7');
+	assert.equal((await get('9')).status, 404);
 });
 
 test('reports mail errors', async () => {
-	const { logins } = createVault();
-	await assert.rejects(logins.loginEmail('abc123'), {
+	const mail = new Mail(() => Promise.reject(new Error('no inbox')));
+	await assert.rejects(mail.folders(), {
 		status: 502,
 		message: 'Reading mail failed: no inbox',
 	});
@@ -249,7 +340,7 @@ test('reports mail errors', async () => {
 
 async function start(context: TestContext, vault = createVault()) {
 	const servers = [
-		createGateway(vault.logins),
+		createGateway(vault.logins, createInbox([]).mail),
 		createFillServer(vault.logins, new FillReports(), 300),
 	];
 	const ports = await Promise.all(
@@ -296,23 +387,34 @@ test('gives values and files to the extension only', async (context) => {
 
 test('never gives values to Wicek', async (context) => {
 	const { gatewayPort } = await start(context);
-	const { getThroughProxy } = await import('../claude/mail.ts');
-	const get = async (url: string) => {
-		const { status, body } = await getThroughProxy(
-			new URL(url),
-			new URL(`http://127.0.0.1:${gatewayPort}`),
+	const get = async (host: string, path: string) => {
+		const { content, isError } = await askGateway(
+			host,
+			path,
+			{},
+			`http://127.0.0.1:${gatewayPort}`,
 		);
-		return { status, body: body.toString() };
+		return { body: JSON.parse(content[0].text), isError };
 	};
-	const list = await get('http://logins.broker/list');
-	assert.equal(list.status, 200);
-	assert.deepEqual(JSON.parse(list.body).logins[0].placeholders, {
+	const list = await get('logins.broker', '/list');
+	assert.equal(list.isError, false);
+	assert.deepEqual(list.body.logins[0].placeholders, {
 		username: USERNAME,
 		password: PASSWORD,
 	});
-	assert.doesNotMatch(list.body, /me@example|p&ss/);
-	assert.equal((await get('http://logins.broker/fill')).status, 404);
-	assert.equal((await get('http://10.0.0.1/list')).status, 403);
+	assert.doesNotMatch(JSON.stringify(list.body), /me@example|p&ss/);
+	assert.deepEqual((await get('imap.broker', '/search')).body, {
+		total: 0,
+		messages: [],
+	});
+	for (const [host, path] of [
+		['logins.broker', '/fill'],
+		['logins.broker', '/search'],
+		['imap.broker', '/list'],
+		['10.0.0.1', '/list'],
+	]) {
+		assert.equal((await get(host, path)).isError, true);
+	}
 });
 
 test('waits until every placeholder is filled', async (context) => {
