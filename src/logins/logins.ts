@@ -1,7 +1,7 @@
 import type { Item } from '@1password/sdk';
 import logger from '../utils/logger.ts';
-import { findEmailedCodes, type Inbox } from './emailed-codes.ts';
 import { HttpError } from './http-error.ts';
+import { findLoginEmail, type Inbox } from './login-email.ts';
 import type { Vault } from './vault.ts';
 import {
 	canFill,
@@ -112,7 +112,7 @@ export class Logins {
 		return { code };
 	}
 
-	async emailedCodes(id: string) {
+	async loginEmail(id: string) {
 		assertItemId(id);
 		const login = (await this.#loadInventory()).find(
 			(entry) => entry.id === id,
@@ -122,14 +122,19 @@ export class Logins {
 			.filter(({ behavior }) => behavior !== 'Never')
 			.map(({ url }) => siteOf(url.hostname));
 		let inbox: Inbox | undefined;
+		let email: Awaited<ReturnType<typeof findLoginEmail>>;
 		try {
 			inbox = await this.#openInbox();
-			return await findEmailedCodes(inbox, sites);
+			email = await findLoginEmail(inbox, sites);
 		} catch (error) {
 			throw new HttpError(502, `Reading mail failed: ${describe(error)}`);
 		} finally {
 			await inbox?.logout().catch(() => inbox?.close());
 		}
+		if (!email) {
+			throw new HttpError(404, 'No email from this website in 10 minutes');
+		}
+		return email;
 	}
 
 	#loadInventory(): Promise<Login[]> {

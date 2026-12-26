@@ -1,6 +1,6 @@
 import type { LoginsConfig } from './logins/config.ts';
-import { openInbox } from './logins/emailed-codes.ts';
 import { FillReports } from './logins/fill-reports.ts';
+import { openInbox } from './logins/login-email.ts';
 import { Logins } from './logins/logins.ts';
 import { createFillServer, createGateway } from './logins/server.ts';
 import { openVault } from './logins/vault.ts';

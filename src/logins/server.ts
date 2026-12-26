@@ -28,7 +28,7 @@ export function createGateway(logins: Logins): Server {
 		const { pathname, searchParams } = parseUrl(request);
 		const item = searchParams.get('item') ?? '';
 		if (pathname === '/list') return { logins: await logins.list() };
-		if (pathname === '/code') return logins.emailedCodes(item);
+		if (pathname === '/email') return logins.loginEmail(item);
 		if (pathname === '/otp') return logins.oneTimeCode(item);
 		throw new HttpError(404, `Unknown endpoint ${pathname}`);
 	});
