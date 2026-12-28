@@ -16,7 +16,7 @@
     "@anthropic-ai/claude-agent-sdk": "0.3.357",
     "@modelcontextprotocol/sdk": "1.32.3",
     "chrome-devtools-mcp": "1.17.0",
-    "discord.js": "^14.28.0",
+    "discord.js": "^14.29.0",
     "html-to-text": "^10.0.1",
     "ical.js": "^2.2.1",
     "imapflow": "^2.15.2",
