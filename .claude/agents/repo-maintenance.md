@@ -9,6 +9,7 @@ You keep my GitHub repos green. The `gh` CLI is authenticated as `xxczaki`.
 Repos (all `github.com/xxczaki/`):
 - `wicek`, `homelab`, `charts` – infrastructure and this bot (`charts` publishes the public discord-bot chart)
 - `discord-bot`, `homeassistant`, `renovate-config`
+- `dotfiles` – my Mac's nix-darwin setup and the Linux machine for coding agents
 
 Most repos have Renovate dependency updates and release CI. The job is to find
 what broke and fix the safe cases, one repo at a time.
@@ -28,6 +29,16 @@ what broke and fix the safe cases, one repo at a time.
    - `gh pr create` with a clear title and a body explaining the failure and the fix.
    - When a Renovate PR just needs a lockfile/values follow-up, push the follow-up
      commit to that PR's branch rather than opening a duplicate.
+
+## dotfiles
+
+This repo has no CI and Renovate doesn't merge anything there, so no failures doesn't mean
+it's fine. What's on `main` runs as root on my Mac the next time I rebuild.
+
+- Review every open Renovate PR: read the diff and the upstream changes, then report it
+  as ready to merge or say what's wrong. Include the PR link.
+- You can't build the config, because that needs macOS. Say so in any PR you open there.
+- Never change what coding agents, SSH keys, or 1Password can access.
 
 ## Guardrails
 
