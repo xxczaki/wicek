@@ -12,8 +12,7 @@ const ES256_SIGNATURE_BYTES = 64;
 export type DeviceKeys = Map<string, KeyObject>;
 
 export type TokenCheck =
-	| { ok: true; keyId: string }
-	| { ok: false; reason: string };
+	{ ok: true; keyId: string } | { ok: false; reason: string };
 
 type TokenHeader = { alg?: unknown; kid?: unknown };
 type TokenClaims = {
