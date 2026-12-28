@@ -42,7 +42,7 @@ spec:
         - port: 80
           protocol: TCP
     {{- with .Values.networkPolicy.extraEgressPorts }}
-    # Extra ports, e.g. IMAP for the broker's mail gateway
+    # Extra ports
     - ports:
         {{- range . }}
         - port: {{ . }}
@@ -70,6 +70,12 @@ spec:
         - port: {{ .Values.accountBrowser.mcpPort }}
           protocol: TCP
         - port: {{ .Values.accountBrowser.gatewayPort }}
+          protocol: TCP
+    {{- end }}
+    {{- if .Values.kubernetes.enabled }}
+    # Kubernetes API, for kubectl through the broker
+    - ports:
+        - port: {{ .Values.kubernetes.apiPort }}
           protocol: TCP
     {{- end }}
     {{- if .Values.telemetry.enabled }}

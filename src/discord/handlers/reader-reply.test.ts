@@ -6,13 +6,12 @@ import {
 	type Message,
 	type MessageCreateOptions,
 } from 'discord.js';
+import { sendReaderAnswer } from '../../stream/discord.ts';
+import { handleReaderReply } from './reader-reply.ts';
 
 process.env.READERS = JSON.stringify([
 	{ name: 'health', description: 'Apple Health', url: 'http://health.test' },
 ]);
-
-const { handleReaderReply } = await import('./reader-reply.ts');
-const { sendReaderAnswer } = await import('../../stream/discord.ts');
 
 const CHANNEL_ID = 'thread-1';
 

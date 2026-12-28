@@ -18,6 +18,7 @@ import {
 	buildPromptWithAttachments,
 	downloadAttachments,
 } from '../attachments.ts';
+import { addEarlierMessages } from '../earlier-messages.ts';
 
 const TYPING_INTERVAL_MS = 8_000;
 const MAX_AUTO_RESUMES = 2;
@@ -204,10 +205,10 @@ export async function handleAskInteraction(
 export async function handleAskMessage(message: Message, prompt: string) {
 	if (!('send' in message.channel)) return;
 
-	let fullPrompt = prompt;
+	let fullPrompt = await addEarlierMessages(message, prompt);
 	if (message.attachments.size > 0) {
 		const paths = await downloadAttachments(message.attachments);
-		fullPrompt = buildPromptWithAttachments(prompt, paths);
+		fullPrompt = buildPromptWithAttachments(fullPrompt, paths);
 	}
 
 	if (message.channel.type === ChannelType.GuildText) {

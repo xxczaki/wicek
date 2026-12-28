@@ -21,12 +21,18 @@ spec:
         checksum/known-hosts: {{ .Values.ssh.knownHosts | sha256sum }}
         {{- end }}
         {{- if .Values.broker.enabled }}
-        checksum/broker-config: {{ .Values.broker.hosts | toJson | sha256sum }}
+        checksum/broker-config: {{ include (print $.Template.BasePath "/configmap-broker.yaml") . | sha256sum }}
         {{- end }}
       {{- end }}
     spec:
       terminationGracePeriodSeconds: 15
+      {{- with .Values.podResources }}
+      resources:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       serviceAccountName: {{ include "wicek.serviceAccountName" . }}
+      # Only the broker gets a token, see the broker-kubernetes volume.
+      automountServiceAccountToken: false
       securityContext:
         fsGroup: 1000
         runAsUser: 1000
@@ -65,6 +71,10 @@ spec:
               value: /etc/broker/config.json
             - name: BROKER_PORT
               value: "{{ .Values.broker.port }}"
+            {{- if .Values.kubernetes.enabled }}
+            - name: BROKER_EXTRA_CA
+              value: /run/broker/kubernetes/ca.crt
+            {{- end }}
             {{- if .Values.broker.sshKeys }}
             - name: SSH_AUTH_SOCK
               value: /run/ssh-agent/agent.sock
@@ -87,6 +97,14 @@ spec:
               mountPath: /run/broker-state
             - name: broker-ca
               mountPath: /run/broker-ca
+            - name: broker-claude
+              mountPath: /run/broker/claude
+              readOnly: true
+            {{- if .Values.kubernetes.enabled }}
+            - name: broker-kubernetes
+              mountPath: /run/broker/kubernetes
+              readOnly: true
+            {{- end }}
             {{- range .Values.broker.secrets }}
             - name: broker-secret-{{ .name }}
               mountPath: /run/broker/{{ .name }}
@@ -132,10 +150,14 @@ spec:
                   name: {{ .Values.secrets.discordToken.name }}
                   key: {{ .Values.secrets.discordToken.key }}
             - name: CLAUDE_CODE_OAUTH_TOKEN
+              {{- if .Values.broker.enabled }}
+              value: injected-by-broker
+              {{- else }}
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.secrets.oauthToken.name }}
                   key: {{ .Values.secrets.oauthToken.key }}
+              {{- end }}
             - name: CLIENT_ID
               value: "{{ .Values.env.clientId }}"
             - name: ALLOWED_USER_IDS
@@ -150,11 +172,19 @@ spec:
               value: {{ include "wicek.version" . | quote }}
             - name: WEBHOOK_PORT
               value: "{{ .Values.webhooks.port }}"
+            {{- with .Values.webhooks.healthDeviceKeys }}
+            - name: HEALTH_DEVICE_KEYS
+              value: {{ join "," . | quote }}
+            {{- end }}
             {{- if .Values.accountBrowser.enabled }}
             - name: ACCOUNT_BROWSER_MCP_URL
               value: "http://{{ include "wicek.browserHost" . }}:{{ .Values.accountBrowser.mcpPort }}/mcp"
-            - name: LOGINS_GATEWAY_PROXY
+            - name: LOGINS_GATEWAY_URL
               value: "http://{{ include "wicek.browserHost" . }}:{{ .Values.accountBrowser.gatewayPort }}"
+            {{- end }}
+            {{- if .Values.chromium.enabled }}
+            - name: WORK_BROWSER_ACTIVITY_FILE
+              value: /run/browser/activity
             {{- end }}
             {{- if .Values.readers }}
             - name: READERS
@@ -190,6 +220,10 @@ spec:
             {{- range $name := list "SSL_CERT_FILE" "CURL_CA_BUNDLE" "GIT_SSL_CAINFO" "REQUESTS_CA_BUNDLE" }}
             - name: {{ $name }}
               value: /run/broker-ca/bundle.pem
+            {{- end }}
+            {{- if .Values.kubernetes.enabled }}
+            - name: KUBECONFIG
+              value: /etc/kubernetes/kubeconfig
             {{- end }}
             {{- if .Values.broker.sshKeys }}
             - name: SSH_AUTH_SOCK
@@ -249,10 +283,19 @@ spec:
               mountPath: /usr/local/bin/gh
               subPath: gh
               readOnly: true
+            {{- if .Values.chromium.enabled }}
+            - name: browser-activity
+              mountPath: /run/browser
+            {{- end }}
             {{- if .Values.broker.enabled }}
             - name: broker-ca
               mountPath: /run/broker-ca
               readOnly: true
+            {{- if .Values.kubernetes.enabled }}
+            - name: kubeconfig
+              mountPath: /etc/kubernetes
+              readOnly: true
+            {{- end }}
             {{- if .Values.broker.sshKeys }}
             - name: ssh-agent
               mountPath: /run/ssh-agent
@@ -279,6 +322,13 @@ spec:
               drop: ["ALL"]
             seccompProfile:
               type: RuntimeDefault
+          env:
+            - name: BROWSER_ACTIVITY_FILE
+              value: /run/browser/activity
+          volumeMounts:
+            - name: browser-activity
+              mountPath: /run/browser
+              readOnly: true
           {{- with .Values.chromium.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
@@ -293,6 +343,11 @@ spec:
             claimName: {{ include "wicek.fullname" . }}-claude
         - name: extra-bin
           emptyDir: {}
+        {{- if .Values.chromium.enabled }}
+        - name: browser-activity
+          emptyDir:
+            medium: Memory
+        {{- end }}
         {{- if .Values.ssh.knownHosts }}
         - name: ssh-known-hosts
           configMap:
@@ -307,6 +362,30 @@ spec:
             medium: Memory
         - name: broker-ca
           emptyDir: {}
+        - name: broker-claude
+          secret:
+            secretName: {{ .Values.secrets.oauthToken.name }}
+            defaultMode: 0440
+            items:
+              - key: {{ .Values.secrets.oauthToken.key }}
+                path: token
+        {{- if .Values.kubernetes.enabled }}
+        - name: broker-kubernetes
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+        - name: kubeconfig
+          configMap:
+            name: {{ include "wicek.fullname" . }}-kubeconfig
+        {{- end }}
         {{- range .Values.broker.secrets }}
         - name: broker-secret-{{ .name }}
           secret:

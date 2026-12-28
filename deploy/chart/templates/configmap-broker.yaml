@@ -1,4 +1,8 @@
 {{- if .Values.broker.enabled }}
+{{- $hosts := list (dict "host" "api.anthropic.com" "auth" (dict "type" "bearer" "tokenFile" "/run/broker/claude/token")) }}
+{{- if .Values.kubernetes.enabled }}
+{{- $hosts = append $hosts (dict "host" "kubernetes.default.svc" "auth" (dict "type" "bearer" "tokenFile" "/run/broker/kubernetes/token")) }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -6,5 +10,5 @@ metadata:
   labels:
     {{- include "wicek.labels" . | nindent 4 }}
 data:
-  config.json: {{ dict "hosts" .Values.broker.hosts | toJson | quote }}
+  config.json: {{ dict "hosts" (concat $hosts .Values.broker.hosts) | toJson | quote }}
 {{- end }}

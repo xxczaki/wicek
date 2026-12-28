@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { HookInput } from '@anthropic-ai/claude-agent-sdk';
+import { saveScreenshot } from './screenshots.ts';
 
 const PNG_BASE64 = Buffer.from('fake png').toString('base64');
 const DATA_DIRECTORY = await mkdtemp(join(tmpdir(), 'wicek-data-'));
 process.env.DATA_DIR = DATA_DIRECTORY;
-const { saveScreenshot } = await import('./screenshots.ts');
 
 describe('saveScreenshot', () => {
 	it('ignores screenshots without a file path', async () => {

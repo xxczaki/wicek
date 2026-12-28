@@ -1,4 +1,4 @@
-FROM node:26.15.0-alpine AS base
+FROM node:26.15.1-alpine AS base
 COPY --from=ghcr.io/jdx/mise:2026.10.3 /usr/local/bin/mise /usr/local/bin/mise
 ENV MISE_DATA_DIR=/opt/mise
 ENV MISE_GLOBAL_CONFIG_FILE=/app/mise.toml
@@ -18,18 +18,14 @@ RUN node esbuild.js
 FROM deps AS prod-deps
 RUN pnpm install --frozen-lockfile --prod
 
-FROM mitmproxy/mitmproxy:12.3.1 AS broker
-ARG TARGETARCH
-ARG OP_VERSION=2.40.0
+FROM mitmproxy/mitmproxy:12.3.2 AS broker
 RUN apt-get update && \
     apt-get install -y --no-install-recommends openssh-client && \
     rm -rf /var/lib/apt/lists/*
-ADD https://cache.agilebits.com/dist/1P/op2/pkg/v${OP_VERSION}/op_linux_${TARGETARCH}_v${OP_VERSION}.zip /tmp/op.zip
-RUN python3 -m zipfile -e /tmp/op.zip /tmp/op && \
-    install -m 755 /tmp/op/op /usr/local/bin/op && \
-    rm -rf /tmp/op /tmp/op.zip
 WORKDIR /app
-COPY broker/credentials.py broker/mail.py broker/logins.py broker/browser.py broker/spki.py broker/entrypoint.sh ./
+COPY broker/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+COPY broker/credentials.py broker/model.py broker/entrypoint.sh ./
 ENV PYTHONUNBUFFERED=1
 USER 1000
 ENTRYPOINT ["/app/entrypoint.sh"]
@@ -40,6 +36,7 @@ RUN apt-get update && \
       ca-certificates \
       chromium \
       fonts-liberation \
+      tini \
       xvfb && \
     rm -rf /var/lib/apt/lists/* && \
     useradd --uid 1000 --create-home --shell /usr/sbin/nologin chromium && \

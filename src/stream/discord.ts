@@ -17,6 +17,7 @@ import logger from '../utils/logger.ts';
 interface ToolLine {
 	label: string;
 	count: number;
+	mixed: boolean;
 	line: string;
 }
 
@@ -148,13 +149,17 @@ export async function streamToDiscord(
 					);
 
 					const label = compactToolLabel(event.name, event.input);
-					if (lastTool?.label === label && buffer.endsWith(lastTool.line)) {
+					if (recentTools.length > 5) recentTools.shift();
+					if (lastTool && buffer.endsWith(lastTool.line)) {
 						buffer = buffer.slice(0, -lastTool.line.length);
+						lastTool.mixed ||= lastTool.label !== label;
 						lastTool.count++;
 					} else {
-						lastTool = { label, count: 1, line: '' };
+						lastTool = { label, count: 1, mixed: false, line: '' };
 					}
-					lastTool.line = formatToolLine(lastTool.label, lastTool.count);
+					lastTool.line = lastTool.mixed
+						? `-# ${lastTool.count} tool calls · ${label}\n`
+						: formatToolLine(label, lastTool.count);
 					buffer += lastTool.line;
 
 					if (
@@ -190,10 +195,7 @@ export async function streamToDiscord(
 					await finalizeCurrent();
 					let detail = `**Error:** ${event.message}`;
 					if (recentTools.length > 0) {
-						const trail = recentTools
-							.slice(-5)
-							.map((t) => `-# ${t}`)
-							.join('\n');
+						const trail = recentTools.map((t) => `-# ${t}`).join('\n');
 						detail += `\n\n**What it was doing:**\n${trail}`;
 					}
 					await sendText(channel, truncate(detail, SAFE_LIMIT));

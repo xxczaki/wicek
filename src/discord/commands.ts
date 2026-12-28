@@ -14,7 +14,9 @@ const CLEAR_COMMAND = new SlashCommandBuilder()
 
 const STOP_COMMAND = new SlashCommandBuilder()
 	.setName('stop')
-	.setDescription('Cancel the current AI operation');
+	.setDescription(
+		'Stop the current conversation, or background jobs if there is none',
+	);
 
 const COMMANDS = [ASK_COMMAND, CLEAR_COMMAND, STOP_COMMAND];
 

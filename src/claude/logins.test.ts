@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import type { HookInput } from '@anthropic-ai/claude-agent-sdk';
-import { ACCOUNT_AGENT_NAME, ACCOUNT_HOOKS } from './logins.ts';
+import {
+	ACCOUNT_AGENT_NAME,
+	ACCOUNT_HOOKS,
+	releaseBrowser,
+	searchLogins,
+} from './logins.ts';
 
 const [guardAccountAccess] = ACCOUNT_HOOKS.PreToolUse?.[0].hooks ?? [];
 const signal = new AbortController().signal;
@@ -83,8 +88,17 @@ test('keeps logins away from other agents', async () => {
 	);
 	assert.equal(
 		await decide('mcp__logins__list_logins', {}, MAIN_THREAD),
+		undefined,
+	);
+	assert.equal(
+		await decide('mcp__logins__list_logins', {}, { agent_id: 'other' }),
 		'deny',
 	);
+	assert.equal(
+		await decide('mcp__logins__get_login', {}, ACCOUNT_AGENT),
+		undefined,
+	);
+	assert.equal(await decide('mcp__logins__get_login', {}, MAIN_THREAD), 'deny');
 	assert.equal(
 		await decide('mcp__logins__list_logins', {}, ACCOUNT_AGENT),
 		undefined,
@@ -97,4 +111,37 @@ test('keeps logins away from other agents', async () => {
 		),
 		'deny',
 	);
+});
+
+test('searches logins without exposing placeholders', () => {
+	const shop = { item: 'a', title: 'Shop', domains: ['example.com'] };
+	const other = { item: 'b', title: 'Other', domains: [] };
+	const logins = [{ ...shop, placeholders: { password: 'hidden' } }, other];
+	assert.deepEqual(searchLogins(logins), [shop, other]);
+	assert.deepEqual(searchLogins(logins, 'EXAMPLE'), [shop]);
+	assert.deepEqual(searchLogins(logins, 'missing'), []);
+});
+
+afterEach(() => releaseBrowser('session-1'));
+
+test('only the current account agent can use or release the browser', async () => {
+	const other = { ...ACCOUNT_AGENT, agent_id: 'agent-2' };
+	const [stop] = ACCOUNT_HOOKS.SubagentStop?.[0].hooks ?? [];
+	const finish = (agent_id: string) =>
+		stop(
+			{
+				hook_event_name: 'SubagentStop',
+				agent_id,
+				session_id: 'session-1',
+			} as HookInput,
+			undefined,
+			{ signal },
+		);
+	assert.equal(await decide(FILL, {}, ACCOUNT_AGENT), undefined);
+	await finish(other.agent_id);
+	await releaseBrowser('unrelated');
+	assert.equal(await decide(FILL, {}, other), 'deny');
+	assert.equal(await decide('mcp__logins__get_login', {}, other), 'deny');
+	await finish(ACCOUNT_AGENT.agent_id);
+	assert.equal(await decide(FILL, {}, other), undefined);
 });

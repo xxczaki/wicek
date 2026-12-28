@@ -7,7 +7,6 @@ import {
 import { join } from 'node:path';
 import type { Client } from 'discord.js';
 import { type StreamAgentOptions, streamAgent } from '../claude/agent.ts';
-import { findReader } from '../claude/readers.ts';
 import { executeJob } from '../cron/scheduler.ts';
 import { getOwnerId } from '../discord/guards.ts';
 import {
@@ -33,11 +32,10 @@ import {
 	partitionAlerts,
 	verifyGrafanaAuthorization,
 } from './grafana.ts';
+import { storeHealthSnapshot } from './health.ts';
 
 const DEFAULT_WEBHOOK_PORT = 8080;
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
-const UPLOAD_TIMEOUT_MS = 30_000;
-const UPLOAD_PATH_REGEX = /^\/hooks\/upload\/([\w-]+)$/;
 const BATCH_WINDOW_MS = 2 * 60 * 1000;
 const FORGET_AFTER_MS = 2 * 24 * 60 * 60 * 1000;
 const REMIND_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -46,6 +44,11 @@ const PROMPT_BUILDERS: Record<string, (lines: string[]) => string> = {
 	github: buildGithubPrompt,
 	grafana: buildGrafanaPrompt,
 };
+
+type Routes = Record<
+	string,
+	(request: IncomingMessage, body: Buffer) => number | Promise<number>
+>;
 
 export function startWebhookServer(client: Client): Server {
 	const port = Number(getOptionalEnv('WEBHOOK_PORT') ?? DEFAULT_WEBHOOK_PORT);
@@ -70,10 +73,7 @@ export function startWebhookServer(client: Client): Server {
 		statePath: join(getOptionalEnv('DATA_DIR') || '/data', 'webhooks.json'),
 	});
 
-	const routes: Record<
-		string,
-		(request: IncomingMessage, body: Buffer) => number
-	> = {
+	const routes: Routes = {
 		'/hooks/github': (request, body) => handleGithub(batcher, request, body),
 		'/hooks/grafana': (request, body) =>
 			handleGrafana(batcher, request, body, (text) =>
@@ -81,6 +81,7 @@ export function startWebhookServer(client: Client): Server {
 					logger.error({ error }, 'Failed to send alert follow-up'),
 				),
 			),
+		'/hooks/upload/health': storeHealthSnapshot,
 	};
 
 	const server = createServer((request, response) => {
@@ -92,15 +93,6 @@ export function startWebhookServer(client: Client): Server {
 					answer,
 				),
 			);
-			return;
-		}
-
-		const uploadReaderName = readerUploadName(request);
-		if (uploadReaderName) {
-			forwardUpload(uploadReaderName, request, response).catch((error) => {
-				logger.error({ error, reader: uploadReaderName }, 'Upload failed');
-				if (!response.headersSent) respond(response, 502);
-			});
 			return;
 		}
 
@@ -131,44 +123,8 @@ function runWithoutMcp(options: StreamAgentOptions) {
 	return streamAgent({ ...options, withoutMcp: true });
 }
 
-function readerUploadName(request: IncomingMessage): string | undefined {
-	if (request.method !== 'POST') return undefined;
-	const path = new URL(request.url ?? '/', 'http://localhost').pathname;
-	return UPLOAD_PATH_REGEX.exec(path)?.[1];
-}
-
-// Passes the device's signed upload through untouched: the reader verifies
-// the token, and the data never lands in this container
-async function forwardUpload(
-	readerName: string,
-	request: IncomingMessage,
-	response: ServerResponse,
-) {
-	const reader = findReader(readerName);
-	if (!reader) {
-		respond(response, 404);
-		return;
-	}
-	const body = await readBody(request);
-	if (!body) {
-		respond(response, 413);
-		return;
-	}
-
-	const readerResponse = await fetch(new URL('/upload', reader.url), {
-		method: 'POST',
-		headers: {
-			'content-type': 'application/json',
-			authorization: header(request, 'authorization') ?? '',
-		},
-		body,
-		signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
-	});
-	respond(response, readerResponse.status);
-}
-
 async function route(
-	routes: Record<string, (request: IncomingMessage, body: Buffer) => number>,
+	routes: Routes,
 	request: IncomingMessage,
 	response: ServerResponse,
 ) {
@@ -190,7 +146,7 @@ async function route(
 	}
 
 	const body = await readBody(request);
-	respond(response, body ? handler(request, body) : 413);
+	respond(response, body ? await handler(request, body) : 413);
 }
 
 function handleGithub(

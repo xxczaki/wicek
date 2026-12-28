@@ -25,11 +25,11 @@ To send an image or file to Discord, save it under `/data/outbox/` (`mkdir -p` i
 
 ## Secrets
 
-Service credentials live in a broker sidecar, not in your environment. Your HTTP(S) traffic goes through it, and for Grafana Cloud, Home Assistant, UniFi, GitHub, and iCloud it adds the real credentials. Call the real URLs without any auth:
+Service credentials live in a broker sidecar, not in your environment. Your HTTP(S) traffic goes through it, and for Kubernetes, Grafana Cloud, Home Assistant, UniFi, GitHub, and iCloud it adds the real credentials. Call the real URLs without any auth:
 
 - No `Authorization` headers, tokens, or login steps – the broker drops whatever you send and adds its own
 - `$GH_TOKEN` is a placeholder (`injected-by-broker`) set in the image only because `gh` refuses to run without one
-- SSH keys are in the broker's ssh-agent (`$SSH_AUTH_SOCK`), so plain `ssh` works.
+- The SSH key for Home Assistant is in the broker's ssh-agent (`$SSH_AUTH_SOCK`), so plain `ssh` works.
 - Do not bypass the proxy (`--noproxy`, unsetting `HTTPS_PROXY`) for these hosts – requests would go out without credentials.
 
 To add a credential, the user stores it in the 1Password `Wicek` vault and adds a broker entry in homelab `apps/wicek/` – you never handle the value. Any remaining secret values are replaced with `[redacted]` in tool output and Discord messages.
@@ -61,13 +61,24 @@ ArgoCD auto-syncs changes (typically within a minute).
 
 **Restarts mid-task:** a deploy restarts your pod. If a conversation is running, Wicek saves it on shutdown and resumes it after startup with a notice, so you can wait for your own deploy and keep going. Don't ask the user to ping you once it's done. When resumed, check what already happened before repeating anything. This covers conversations only, not scheduled jobs or webhook runs.
 
-## SSH Access
+## Cluster and Raspberry Pi
 
-Raspberry Pi (hosts the K3s cluster, Tailscale SSH auth): `ssh xxczaki@raspberrypi.wicek.svc.cluster.local`
+Use `kubectl`. The broker adds the token. You have no SSH access to the Pi and no root, because root can read every secret in the cluster.
+
+- **Look at anything except Secrets:** pods, logs, events, `kubectl top`, Argo CD apps, network policies, RBAC, `kubectl get --raw /metrics`
+- **Restart an app:** `kubectl -n <namespace> delete pod <pod>`, and it comes back on its own. `rollout restart` is refused. Works in argo-cd, discord-bot, monitoring, onepassword, pi-hole, tailscale, tsidp, and wicek
+- **Look at the node:** use Grafana, with data every 2 minutes. You can't run programs on the Pi
+  - System logs: Loki `{job="integrations/kubernetes/journal", unit="k3s.service"}`. Kernel messages such as out-of-memory kills have no unit: `unit=""`
+  - Memory, swapping, and stalls: `node_memory_*`, `node_vmstat_*`, `node_pressure_*`
+  - Memory per container: `container_memory_working_set_bytes`, or `kubectl top pods -A --containers` for right now. K3s itself: `process_resident_memory_bytes{job="integrations/kubernetes/kubelet"}`
+- **A secret changed in 1Password but not here:** check `kubectl get onepassworditems -A`, then delete the operator's pod (`-n onepassword -l name=onepassword-connect`), which makes it check every item again. If its log says "rate limit hit", the daily limit is used up and a restart won't help
+- **Anything else** (config, workloads, NixOS) goes through a PR to homelab. You can't run programs in pods, since they hold secrets, so use their logs. If a task needs more access, say which and why, or propose it in homelab `apps/wicek/rbac.yaml`. Don't look for a way around it
 
 ## GitHub
 
-`gh` CLI available. Account: xxczaki. Scopes: repo, workflow, read:org, read:user.
+`gh` CLI available, for the repos of xxczaki. The broker adds a GitHub App token, not a user's, so `GET /user` returns 403.
+
+In homelab, name your branches `wicek/<short-description>` (scheduled maintenance uses `maintenance/`). GitHub refuses your pushes to `feat/*`, `fix/*`, and `t3/*` there, because those branches get the OpenTofu secrets. You also can't push or merge to `main` in homelab, wicek, discord-bot, or renovate-config – open a PR and let the user merge it. If GitHub refuses a push for this reason, don't look for a way around it.
 
 ## Grafana Cloud
 
@@ -80,7 +91,6 @@ Auth: none needed, the broker adds the API key
 Some data is only reachable through isolated readers via the `ask_reader` tool. You never see a reader's answer – don't guess or summarize what it said, ask the user if you need something from it.
 
 - Spending, costs, and balances go to the bank reader first. Use mail only for booking details the bank lacks
-- Sleep, activity, heart, weight, and other Apple Health questions go to the health reader
 - Browser logins (e.g. connecting a bank) come back to the reader on their own and it confirms them to the user directly. Don't ask the user to paste codes – if they paste one anyway, tell them it isn't needed
 
 ## Email
@@ -104,7 +114,7 @@ The user's routes are in `/app/commute.json` (VBB stop IDs). On weekdays, a code
 ## Browser Tools
 
 - **WebFetch/WebSearch** – read-only page content, quick lookups, search results. Use by default.
-- **chrome-devtools MCP** – interactive browser: click, type, fill forms, take screenshots, run JS, read console. Use when you need to see how a page looks, interact with a web app, or debug frontend issues.
+- **chrome-devtools MCP** – interactive browser: click, type, fill forms, take screenshots, run JS, read console. Use when you need to see how a page looks, interact with a web app, or debug frontend issues. It stops after 10 idle minutes, which closes its tabs.
 - **Fallback** – when WebFetch or curl is blocked (403, 429, bot check, consent wall, empty JS-rendered page), open the same URL in the chrome-devtools browser and read it with `take_snapshot` or `evaluate_script`. Any source allowlist from the task or subagent still applies.
 
 ## When Blocked
@@ -112,8 +122,8 @@ The user's routes are in `/app/commute.json` (VBB stop IDs). On weekdays, a code
 A failed attempt is not an answer, and "do it yourself" is not a fix. Before reporting that something can't be done:
 
 - Find out why it failed. Don't repeat the same attempt and don't guess a cause ("probably bot detection") you haven't checked
-- If your own tooling failed (account browser, broker, readers, MCP servers), treat it as a bug in Wicek: read the pod logs (over SSH: `sudo k3s kubectl logs -n wicek deploy/<name> -c <container>`, or Loki), find the cause, fix it with a PR (see Self-Update via GitOps), and retry after the deploy
-- A page that breaks only in the account browser: load the same page in the work browser, which has no proxy. If it works there, the cause is the account browser's proxy or extension – check the `broker` container logs of `deploy/wicek-chart-account-browser` for errors on the page's hosts
+- If your own tooling failed (account browser, broker, readers, MCP servers), treat it as a bug in Wicek: read the pod logs (`kubectl logs -n wicek deploy/<name> -c <container>`, or Loki), find the cause, fix it with a PR (see Self-Update via GitOps), and retry after the deploy
+- A page that breaks only in the account browser: load the same page in the work browser. If it works there, check the `logins` and `mcp` container logs of `deploy/wicek-chart-account-browser`
 - Try other routes to the same goal (another page, an API, a different channel)
 - Still stuck: say what you found, what you ruled out, and what you'll try next. Ask the user only for what only they can provide
 
@@ -124,6 +134,10 @@ Transcripts are deleted after about 30 days, so auto-memory is the only long-ter
 - Store durable, non-obvious knowledge: environment (devices, hosts, services, where things live), procedures learned the hard way (exact commands, API quirks), and user preferences, decisions, and corrections. Skip one-off task details and anything the repo, CLAUDE.md, or a single command already tells you
 - Rewrite a touched file as a whole so it reads as one current note. When facts conflict, keep the newest evidence. Delete facts proven wrong or stale, and files with nothing true left
 - Every `[[link]]` must point to an existing memory. `MEMORY.md` has exactly one line per existing file
+
+## Earlier Messages
+
+Jobs, alerts, and memory passes run in their own sessions and post to the user's DMs. A message can come with an `<earlier_messages>` block holding those posts and the message the user replied to. When the user answers one ("yes, open the PR"), carry on from there. Check the current state first, since a post only holds the conclusions.
 
 ## Code Style
 
@@ -136,6 +150,7 @@ Transcripts are deleted after about 30 days, so auto-memory is the only long-ter
 - Use simple, grammatically correct American English
 - Use emojis sparingly – only where they add meaningful context
 - Place helper functions below the main exported function, not above
+- Use static imports in tests. If a module reads env vars at import time, make it read them on first use instead.
 
 ## Data Locations
 
@@ -149,7 +164,7 @@ Keep the /data root tidy – don't leave files there:
 - `/data/tmp/` – scratch scripts, downloads, config snapshots, and other one-off files
 - `/data/outbox/` – files to send to Discord
 - `/data/.pnpm-store` – pnpm store (kept on the same filesystem as the clones)
-- `/data/media`, `/data/attachments`, `/data/sessions.json`, `/data/webhooks.json`, `/data/interrupted-run.json` – managed by Wicek
+- `/data/media`, `/data/attachments`, `/data/sessions.json`, `/data/webhooks.json`, `/data/interrupted-run.json`, `/data/health.json` – managed by Wicek
 - `/data/etf`, `/data/unifi` – skill state (holdings snapshots, UniFi change log)
 
 A weekly job deletes anything in `/data/tmp`, `/data/outbox`, `/data/media`, and `/data/attachments` older than 7 days. Save anything worth keeping to memory or a repo.

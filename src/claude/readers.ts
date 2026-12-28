@@ -23,7 +23,6 @@ export interface Reader {
 const READERS_SERVER_NAME = 'readers';
 const ASK_READER_TOOL = `mcp__${READERS_SERVER_NAME}__ask_reader`;
 const READER_TIMEOUT_MS = 5 * 60_000;
-const READERS: Reader[] = JSON.parse(process.env.READERS ?? '[]');
 const MAX_REMEMBERED_ANSWERS = 500;
 const lastConversations = new Map<string, string>();
 const answerMessageReaders = new Map<string, string>();
@@ -36,12 +35,13 @@ export function createReaderMcpServers(
 	deliver: (answer: ReaderAnswer) => void,
 	conversation?: string,
 ): Record<string, McpSdkServerConfigWithInstance> {
-	const [firstName, ...otherNames] = READERS.map(({ name }) => name);
+	const readers = configuredReaders();
+	const [firstName, ...otherNames] = readers.map(({ name }) => name);
 	if (!firstName) return {};
 
-	const readerList = READERS.map(
-		({ name, description }) => `- ${name}: ${description}`,
-	).join('\n');
+	const readerList = readers
+		.map(({ name, description }) => `- ${name}: ${description}`)
+		.join('\n');
 
 	return {
 		[READERS_SERVER_NAME]: createSdkMcpServer({
@@ -65,7 +65,7 @@ The reader remembers earlier questions and answers in this conversation. Pass th
 }
 
 export function findReader(name: string): Reader | undefined {
-	return READERS.find((reader) => reader.name === name);
+	return configuredReaders().find((reader) => reader.name === name);
 }
 
 export function lastConversationFor(name: string): string | undefined {
@@ -108,6 +108,10 @@ export async function postToReader(
 	if (!response.ok) throw new Error(`failed with ${response.status}`);
 	const { answer } = (await response.json()) as { answer: string };
 	return answer;
+}
+
+function configuredReaders(): Reader[] {
+	return JSON.parse(process.env.READERS ?? '[]');
 }
 
 async function askReader(

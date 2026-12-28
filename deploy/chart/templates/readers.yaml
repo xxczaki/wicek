@@ -3,7 +3,7 @@
 {{- $brokerName := printf "%s-broker" $name }}
 {{- $brokerHost := printf "%s.%s.svc.cluster.local" $brokerName $.Release.Namespace }}
 {{- $proxy := printf "http://%s:%v" $brokerHost $.Values.readersDefaults.brokerPort }}
-{{- $claudeHost := dict "host" "api.anthropic.com" "auth" (dict "type" "bearer" "tokenFile" "/run/broker/claude/token") }}
+{{- $claudeHost := dict "host" "api.anthropic.com" "auth" (dict "type" "claude" "tokenFile" "/run/broker/claude/token") }}
 {{- $hosts := prepend $reader.hosts $claudeHost }}
 {{- $brokerConfig := dict "blockUnlisted" true "hosts" $hosts | toJson }}
 ---
@@ -224,12 +224,6 @@ spec:
               value: /etc/reader/prompt.md
             - name: READER_STATE_DIR
               value: /state
-            - name: READER_NAME
-              value: {{ $reader.name | quote }}
-            {{- with ($reader.upload).deviceKeys }}
-            - name: READER_UPLOAD_KEYS
-              value: {{ join "," . | quote }}
-            {{- end }}
             - name: READER_MODEL
               value: {{ $reader.model | default $.Values.readersDefaults.model | quote }}
             {{- with $.Values.readersDefaults.callbackBaseUrl }}

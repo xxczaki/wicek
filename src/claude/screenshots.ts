@@ -9,10 +9,6 @@ import type {
 import logger from '../utils/logger.ts';
 
 const SCREENSHOT_TOOL = 'mcp__account-browser__take_screenshot';
-const DATA_DIRECTORY = process.env.DATA_DIR ?? '/data';
-const SCREENSHOT_DIRECTORIES = ['outbox', 'tmp'].map((name) =>
-	join(DATA_DIRECTORY, name),
-);
 
 export const SCREENSHOT_HOOKS: Partial<
 	Record<HookEvent, HookCallbackMatcher[]>
@@ -29,7 +25,7 @@ export async function saveScreenshot(
 	if (!filePath) return {};
 	if (!isAllowedPath(filePath)) {
 		return context(
-			`Screenshot not saved: paths must be under ${SCREENSHOT_DIRECTORIES.join(' or ')}`,
+			`Screenshot not saved: paths must be under ${screenshotDirectories().join(' or ')}`,
 		);
 	}
 
@@ -54,8 +50,13 @@ function requestedPath(toolInput: unknown): string | undefined {
 		: undefined;
 }
 
+function screenshotDirectories(): string[] {
+	const dataDirectory = process.env.DATA_DIR ?? '/data';
+	return ['outbox', 'tmp'].map((name) => join(dataDirectory, name));
+}
+
 function isAllowedPath(filePath: string): boolean {
-	return SCREENSHOT_DIRECTORIES.some((directory) =>
+	return screenshotDirectories().some((directory) =>
 		filePath.startsWith(`${directory}/`),
 	);
 }

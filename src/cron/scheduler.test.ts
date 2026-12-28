@@ -2,11 +2,17 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import type { Client, User } from 'discord.js';
+import type { StreamAgentOptions } from '../claude/agent.ts';
 import type { AgentEvent } from '../claude/events.ts';
 import { getSession } from '../claude/sessions.ts';
-import { type CronJobDef, executeJob } from './scheduler.ts';
+import {
+	type CronJobDef,
+	executeJob,
+	JOB_TIMEOUT_MS,
+	stopRunningJobs,
+} from './scheduler.ts';
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'wicek-cron-'));
 
@@ -34,6 +40,15 @@ function agentWith(...events: AgentEvent[]) {
 	return async function* () {
 		for (const event of events) yield event;
 	};
+}
+
+async function* hangingAgent({
+	abortController,
+}: StreamAgentOptions): AsyncGenerator<AgentEvent> {
+	yield { type: 'text', content: 'Working on it' };
+	await new Promise((resolve) =>
+		abortController?.signal.addEventListener('abort', resolve),
+	);
 }
 
 test('notifies the target user when the agent reports an auth error', async () => {
@@ -93,4 +108,30 @@ test('registers the scheduled session for memory consolidation', async () => {
 	);
 
 	assert.equal(getSession('cron:etf-update'), 'session-2');
+});
+
+test('stops a job that runs too long and tells the user', async () => {
+	mock.timers.enable({ apis: ['setTimeout'] });
+	const { client, sent } = createClient();
+	const run = executeJob(job, client, hangingAgent);
+	await new Promise(setImmediate);
+
+	mock.timers.tick(JOB_TIMEOUT_MS);
+	mock.timers.reset();
+	await run;
+
+	assert.equal(sent.length, 1);
+	assert.match(sent[0], /still running after 3 hours/);
+});
+
+test('stops running jobs on request without reporting a failure', async () => {
+	const { client, sent } = createClient();
+	const run = executeJob(job, client, hangingAgent);
+	await new Promise(setImmediate);
+
+	assert.deepEqual(stopRunningJobs(), ['etf-update']);
+	await run;
+
+	assert.deepEqual(sent, []);
+	assert.deepEqual(stopRunningJobs(), []);
 });
