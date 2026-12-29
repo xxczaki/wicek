@@ -5,11 +5,13 @@ import re
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 
 import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from google.auth.exceptions import GoogleAuthError
 from mitmproxy import http
 from mitmproxy.options import Options
 from mitmproxy.proxy.context import Context
@@ -399,42 +401,33 @@ def test_google_service_account_exchanges_a_signed_jwt_and_caches_the_token(secr
 
 
 @pytest.fixture
-def google_endpoints(monkeypatch):
+def google(monkeypatch):
     requests = []
-    refusals = {}
+    replies = {
+        "sts.googleapis.com": (
+            200,
+            {
+                "access_token": "federated",
+                "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                "token_type": "Bearer",
+                "expires_in": 3599,
+            },
+        ),
+        "iamcredentials.googleapis.com": (
+            200,
+            {"accessToken": "ya29.x", "expireTime": "2999-01-01T00:00:00Z"},
+        ),
+    }
 
-    class GoogleEndpoint(BaseHTTPRequestHandler):
-        def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers["content-length"])))
-            requests.append((self.path, self.headers["authorization"], body))
-            if self.path in refusals:
-                self.reply(400, refusals[self.path])
-            elif self.path == "/sts":
-                self.reply(200, {"access_token": "federated", "expires_in": 3599})
-            else:
-                self.reply(
-                    200,
-                    {"accessToken": "ya29.x", "expireTime": "2999-01-01T00:00:00Z"},
-                )
+    def send(url, method="GET", body=None, headers=None, **_):
+        requests.append((url, body, headers))
+        status, payload = replies[urllib.parse.urlsplit(url).hostname]
+        return SimpleNamespace(
+            status=status, headers={}, data=json.dumps(payload).encode()
+        )
 
-        def reply(self, status, body):
-            payload = json.dumps(body).encode()
-            self.send_response(status)
-            self.send_header("content-type", "application/json")
-            self.send_header("content-length", str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
-
-        def log_message(self, *args):
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), GoogleEndpoint)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    base_url = f"http://127.0.0.1:{server.server_port}"
-    monkeypatch.setattr(credentials, "GOOGLE_STS_URL", f"{base_url}/sts")
-    monkeypatch.setattr(credentials, "GOOGLE_IAM_CREDENTIALS_URL", base_url)
-    yield requests, refusals
-    server.shutdown()
+    monkeypatch.setattr(credentials, "Request", lambda: send)
+    return requests, replies
 
 
 GOOGLE_AUDIENCE = (
@@ -461,9 +454,9 @@ def google_workload_identity_broker(token_file: str) -> CredentialBroker:
 
 
 def test_google_workload_identity_swaps_the_pod_token_and_caches_the_result(
-    secret, google_endpoints
+    secret, google
 ):
-    requests, _ = google_endpoints
+    requests, _ = google
     broker = google_workload_identity_broker(secret("token", "pod-token"))
     flows = [
         make_flow(
@@ -479,37 +472,25 @@ def test_google_workload_identity_swaps_the_pod_token_and_caches_the_result(
     assert all(
         flow.request.headers["authorization"] == "Bearer ya29.x" for flow in flows
     )
-    assert requests == [
-        (
-            "/sts",
-            None,
-            {
-                "grantType": "urn:ietf:params:oauth:grant-type:token-exchange",
-                "audience": GOOGLE_AUDIENCE,
-                "scope": "https://www.googleapis.com/auth/iam",
-                "requestedTokenType": "urn:ietf:params:oauth:token-type:access_token",
-                "subjectTokenType": "urn:ietf:params:oauth:token-type:jwt",
-                "subjectToken": "pod-token",
-            },
-        ),
-        (
-            "/projects/-/serviceAccounts/wicek@project.iam.gserviceaccount.com"
-            ":generateAccessToken",
-            "Bearer federated",
-            {
-                "scope": ["https://www.googleapis.com/auth/spreadsheets"],
-                "lifetime": "3600s",
-            },
-        ),
+    (_, sts_body, _), (iam_url, iam_body, iam_headers) = requests
+    sts_form = dict(urllib.parse.parse_qsl(sts_body.decode()))
+    assert sts_form["audience"] == GOOGLE_AUDIENCE
+    assert sts_form["subject_token"].strip() == "pod-token"
+    assert iam_url.endswith(
+        "/wicek@project.iam.gserviceaccount.com:generateAccessToken"
+    )
+    assert iam_headers["authorization"] == "Bearer federated"
+    assert json.loads(iam_body)["scope"] == [
+        "https://www.googleapis.com/auth/spreadsheets"
     ]
 
 
-def test_google_workload_identity_reports_why_google_refused(secret, google_endpoints):
-    _, refusals = google_endpoints
-    refusals["/sts"] = {"error": "invalid_target"}
+def test_google_workload_identity_reports_why_google_refused(secret, google):
+    _, replies = google
+    replies["sts.googleapis.com"] = (400, {"error": "invalid_target"})
     broker = google_workload_identity_broker(secret("token", "pod-token"))
 
-    with pytest.raises(RuntimeError, match="returned 400.*invalid_target") as error:
+    with pytest.raises(GoogleAuthError, match="invalid_target") as error:
         asyncio.run(broker.auth_headers(broker.rules[0]))
 
     assert "pod-token" not in str(error.value)

@@ -10,10 +10,12 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 import jwt
 from cryptography.hazmat.primitives import serialization
+from google.auth import identity_pool
+from google.auth.transport.requests import Request
 from mitmproxy import ctx, http, tls
 from mitmproxy.net.http import url
 from OpenSSL import SSL
@@ -26,9 +28,6 @@ LOGGED_ERROR_BYTES = 1000
 ENABLE_BANKING_TOKEN_LIFETIME_SECONDS = 3600
 GOOGLE_TOKEN_LIFETIME_SECONDS = 3600
 GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
-GOOGLE_STS_URL = "https://sts.googleapis.com/v1/token"
-GOOGLE_IAM_CREDENTIALS_URL = "https://iamcredentials.googleapis.com/v1"
-GOOGLE_IAM_SCOPE = "https://www.googleapis.com/auth/iam"
 GITHUB_API_URL = "https://api.github.com"
 GITHUB_APP_JWT_LIFETIME_SECONDS = 540
 GITHUB_APP_CLOCK_SKEW_SECONDS = 60
@@ -303,29 +302,20 @@ def fetch_google_token(auth: dict) -> AccessToken:
 
 
 def fetch_google_federated_token(auth: dict) -> AccessToken:
-    federated = post_json(
-        GOOGLE_STS_URL,
-        {
-            "grantType": "urn:ietf:params:oauth:grant-type:token-exchange",
-            "audience": auth["audience"],
-            "scope": GOOGLE_IAM_SCOPE,
-            "requestedTokenType": "urn:ietf:params:oauth:token-type:access_token",
-            "subjectTokenType": "urn:ietf:params:oauth:token-type:jwt",
-            "subjectToken": read_secret(auth["tokenFile"]),
-        },
+    credentials = identity_pool.Credentials(
+        audience=auth["audience"],
+        subject_token_type="urn:ietf:params:oauth:token-type:jwt",
+        credential_source={"file": auth["tokenFile"]},
+        service_account_impersonation_url=(
+            "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/"
+            f"{auth['serviceAccount']}:generateAccessToken"
+        ),
+        scopes=auth["scopes"],
     )
-    payload = post_json(
-        f"{GOOGLE_IAM_CREDENTIALS_URL}/projects/-/serviceAccounts/"
-        f"{auth['serviceAccount']}:generateAccessToken",
-        {
-            "scope": auth["scopes"],
-            "lifetime": f"{GOOGLE_TOKEN_LIFETIME_SECONDS}s",
-        },
-        headers={"authorization": f"Bearer {federated['access_token']}"},
-    )
+    credentials.refresh(Request())
     return AccessToken(
-        value=payload["accessToken"],
-        expires_at=datetime.fromisoformat(payload["expireTime"]).timestamp(),
+        value=credentials.token,
+        expires_at=credentials.expiry.replace(tzinfo=UTC).timestamp(),
     )
 
 
@@ -364,14 +354,6 @@ def post(address: str, body: bytes = b"", headers: dict[str, str] | None = None)
     except urllib.error.HTTPError as error:
         reason = error.read(LOGGED_ERROR_BYTES).decode(errors="replace")
         raise RuntimeError(f"{address} returned {error.code}: {reason}") from None
-
-
-def post_json(address: str, body: dict, headers: dict[str, str] | None = None):
-    return post(
-        address,
-        json.dumps(body).encode(),
-        {"content-type": "application/json", **(headers or {})},
-    )
 
 
 def load_private_key(pem: str):
