@@ -6,7 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import type { HookInput } from '@anthropic-ai/claude-agent-sdk';
-import { WORK_BROWSER_HOOKS } from './work-browser.ts';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import {
+	WORK_BROWSER_HOOKS,
+	WORK_BROWSER_MCP,
+	WORK_BROWSER_TOOL_PREFIX,
+} from './work-browser.ts';
 
 let directory: string;
 let activityFile: string;
@@ -48,6 +54,22 @@ test('leaves the work browser asleep for other tools', async () => {
 	assert.deepEqual(await runHook('Bash'), {});
 	assert.deepEqual(await runHook('mcp__account-browser__new_page'), {});
 	await assert.rejects(readFile(activityFile), { code: 'ENOENT' });
+});
+
+test('starts the work browser MCP server under the name the hook expects', async () => {
+	const [[name, { command, args }]] = Object.entries(WORK_BROWSER_MCP);
+	assert.equal(`mcp__${name}__`, WORK_BROWSER_TOOL_PREFIX);
+
+	const client = new Client({ name: 'wicek-test', version: '0.0.0' });
+	try {
+		await client.connect(
+			new StdioClientTransport({ command, args, stderr: 'ignore' }),
+		);
+		const { tools } = await client.listTools();
+		assert.ok(tools.some((tool) => tool.name === 'take_screenshot'));
+	} finally {
+		await client.close();
+	}
 });
 
 function runHook(toolName: string) {

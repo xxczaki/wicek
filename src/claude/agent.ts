@@ -21,7 +21,7 @@ import {
 } from './readers.ts';
 import { SCREENSHOT_HOOKS } from './screenshots.ts';
 import { agentEnv, REDACTION_HOOKS } from './secrets.ts';
-import { WORK_BROWSER_HOOKS } from './work-browser.ts';
+import { WORK_BROWSER_HOOKS, WORK_BROWSER_MCP } from './work-browser.ts';
 
 export type { AgentEvent } from './events.ts';
 
@@ -82,6 +82,7 @@ export async function* streamAgent(
 					? undefined
 					: {
 							...HOME_ASSISTANT_MCP,
+							...WORK_BROWSER_MCP,
 							...createMailMcpServers(),
 							...createLoginsMcpServers(),
 							...createReaderMcpServers(
