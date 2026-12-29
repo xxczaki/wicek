@@ -26,8 +26,6 @@ CONFIG_PATH = os.environ.get("BROKER_CONFIG", "/etc/broker/config.json")
 LOGIN_TIMEOUT_SECONDS = 15
 LOGGED_ERROR_BYTES = 1000
 ENABLE_BANKING_TOKEN_LIFETIME_SECONDS = 3600
-GOOGLE_TOKEN_LIFETIME_SECONDS = 3600
-GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
 GITHUB_API_URL = "https://api.github.com"
 GITHUB_APP_JWT_LIFETIME_SECONDS = 540
 GITHUB_APP_CLOCK_SKEW_SECONDS = 60
@@ -210,11 +208,8 @@ class CredentialBroker:
                 read_secret(auth["privateKeyFile"]),
             )
             return {"authorization": f"Bearer {token}"}
-        if auth["type"] == "google-service-account":
-            token = await self.cached_token(auth, fetch_google_token)
-            return {"authorization": f"Bearer {token}"}
         if auth["type"] == "google-workload-identity":
-            token = await self.cached_token(auth, fetch_google_federated_token)
+            token = await self.cached_token(auth, fetch_google_token)
             return {"authorization": f"Bearer {token}"}
         if auth["type"] == "github-app":
             token = await self.cached_token(auth, fetch_github_app_token)
@@ -275,33 +270,6 @@ def enable_banking_token(application_id: str, private_key_pem: str) -> str:
 
 
 def fetch_google_token(auth: dict) -> AccessToken:
-    key = json.loads(read_secret(auth["keyFile"]))
-    token_uri = key.get("token_uri", GOOGLE_TOKEN_URI)
-    issued_at = int(time.time())
-    assertion = jwt.encode(
-        {
-            "iss": key["client_email"],
-            "scope": " ".join(auth["scopes"]),
-            "aud": token_uri,
-            "iat": issued_at,
-            "exp": issued_at + GOOGLE_TOKEN_LIFETIME_SECONDS,
-        },
-        load_private_key(key["private_key"]),
-        algorithm="RS256",
-        headers={"kid": key["private_key_id"]},
-    )
-    form = {
-        "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
-        "assertion": assertion,
-    }
-    payload = post(token_uri, urllib.parse.urlencode(form).encode())
-    return AccessToken(
-        value=payload["access_token"],
-        expires_at=issued_at + payload.get("expires_in", GOOGLE_TOKEN_LIFETIME_SECONDS),
-    )
-
-
-def fetch_google_federated_token(auth: dict) -> AccessToken:
     credentials = identity_pool.Credentials(
         audience=auth["audience"],
         subject_token_type="urn:ietf:params:oauth:token-type:jwt",
