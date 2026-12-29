@@ -60,7 +60,6 @@ Only hosts listed in the config are intercepted. Everything else is tunneled thr
 - `api-key` – `X-API-Key: <tokenFile>`, e.g. for a UniFi console
 - `home-assistant` – `bearer`, plus the `access_token` in the WebSocket `auth` message
 - `enable-banking` – `Authorization: Bearer` with a short-lived RS256 JWT signed with `privateKeyFile`, its `kid` read from `applicationIdFile`
-- `google-service-account` – `Authorization: Bearer` with an access token for `scopes`, exchanged for an RS256 JWT signed with the service account JSON key in `keyFile` and cached until 5 minutes before it expires
 - `google-workload-identity` – `Authorization: Bearer` with an access token for `scopes`, without a stored key. The broker trades the pod's service account token in `tokenFile` for Google's own at the workload identity provider in `audience`, then uses it to act as `serviceAccount`. Cached until 5 minutes before it expires
 - `github-app` – a GitHub App installation token, minted with an RS256 JWT signed with `privateKeyFile` (issuer from `clientIdFile`) for the installation in `installationIdFile`, cached until 5 minutes before it expires. `Authorization: Bearer` by default, or `Basic` with `x-access-token` when `scheme` is `basic` (for git over HTTPS). Optional `apiUrl`
 
