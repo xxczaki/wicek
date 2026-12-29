@@ -72,6 +72,11 @@ broker:
   # `[{name: grafana-cloud, secretName: grafana-cloud}]`
   # @section -- Broker
   secrets: []
+  # -- Service account tokens mounted into the broker at /run/broker/<name>/token, to sign in to
+  # services that trust the cluster's OIDC issuer. Each is valid only for its audience, e.g.
+  # `[{name: google, audience: "https://iam.googleapis.com/projects/..."}]`
+  # @section -- Broker
+  tokens: []
   # -- Hosts the broker intercepts and how it authenticates to them, rendered to
   # /etc/broker/config.json (see the wicek README for the format)
   # @section -- Broker

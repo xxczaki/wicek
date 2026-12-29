@@ -5,6 +5,7 @@ import json
 import os
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
@@ -21,9 +22,13 @@ import model
 
 CONFIG_PATH = os.environ.get("BROKER_CONFIG", "/etc/broker/config.json")
 LOGIN_TIMEOUT_SECONDS = 15
+LOGGED_ERROR_BYTES = 1000
 ENABLE_BANKING_TOKEN_LIFETIME_SECONDS = 3600
 GOOGLE_TOKEN_LIFETIME_SECONDS = 3600
 GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
+GOOGLE_STS_URL = "https://sts.googleapis.com/v1/token"
+GOOGLE_IAM_CREDENTIALS_URL = "https://iamcredentials.googleapis.com/v1"
+GOOGLE_IAM_SCOPE = "https://www.googleapis.com/auth/iam"
 GITHUB_API_URL = "https://api.github.com"
 GITHUB_APP_JWT_LIFETIME_SECONDS = 540
 GITHUB_APP_CLOCK_SKEW_SECONDS = 60
@@ -209,6 +214,9 @@ class CredentialBroker:
         if auth["type"] == "google-service-account":
             token = await self.cached_token(auth, fetch_google_token)
             return {"authorization": f"Bearer {token}"}
+        if auth["type"] == "google-workload-identity":
+            token = await self.cached_token(auth, fetch_google_federated_token)
+            return {"authorization": f"Bearer {token}"}
         if auth["type"] == "github-app":
             token = await self.cached_token(auth, fetch_github_app_token)
             if auth.get("scheme") == "basic":
@@ -294,6 +302,33 @@ def fetch_google_token(auth: dict) -> AccessToken:
     )
 
 
+def fetch_google_federated_token(auth: dict) -> AccessToken:
+    federated = post_json(
+        GOOGLE_STS_URL,
+        {
+            "grantType": "urn:ietf:params:oauth:grant-type:token-exchange",
+            "audience": auth["audience"],
+            "scope": GOOGLE_IAM_SCOPE,
+            "requestedTokenType": "urn:ietf:params:oauth:token-type:access_token",
+            "subjectTokenType": "urn:ietf:params:oauth:token-type:jwt",
+            "subjectToken": read_secret(auth["tokenFile"]),
+        },
+    )
+    payload = post_json(
+        f"{GOOGLE_IAM_CREDENTIALS_URL}/projects/-/serviceAccounts/"
+        f"{auth['serviceAccount']}:generateAccessToken",
+        {
+            "scope": auth["scopes"],
+            "lifetime": f"{GOOGLE_TOKEN_LIFETIME_SECONDS}s",
+        },
+        headers={"authorization": f"Bearer {federated['access_token']}"},
+    )
+    return AccessToken(
+        value=payload["accessToken"],
+        expires_at=datetime.fromisoformat(payload["expireTime"]).timestamp(),
+    )
+
+
 def fetch_github_app_token(auth: dict) -> AccessToken:
     api_url = auth.get("apiUrl", GITHUB_API_URL)
     installation_id = read_secret(auth["installationIdFile"])
@@ -323,8 +358,20 @@ def fetch_github_app_token(auth: dict) -> AccessToken:
 
 def post(address: str, body: bytes = b"", headers: dict[str, str] | None = None):
     request = urllib.request.Request(address, data=body, headers=headers or {})
-    with urllib.request.urlopen(request, timeout=LOGIN_TIMEOUT_SECONDS) as response:
-        return json.load(response)
+    try:
+        with urllib.request.urlopen(request, timeout=LOGIN_TIMEOUT_SECONDS) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as error:
+        reason = error.read(LOGGED_ERROR_BYTES).decode(errors="replace")
+        raise RuntimeError(f"{address} returned {error.code}: {reason}") from None
+
+
+def post_json(address: str, body: dict, headers: dict[str, str] | None = None):
+    return post(
+        address,
+        json.dumps(body).encode(),
+        {"content-type": "application/json", **(headers or {})},
+    )
 
 
 def load_private_key(pem: str):

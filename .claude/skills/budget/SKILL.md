@@ -20,8 +20,10 @@ curl -s "$SHEET?fields=sheets.properties"
 ```
 
 The broker only allows paths under this spreadsheet: any other spreadsheet returns 403. A 403 from Google
-itself (`PERMISSION_DENIED`) means the sheet is no longer shared with the service account – ask the user to
-share it again as Editor.
+itself (`PERMISSION_DENIED`) has two possible causes. If the broker's log
+(`kubectl logs -n wicek deploy/wicek-chart -c broker`) has a `RuntimeError` from `sts.googleapis.com` or
+`iamcredentials.googleapis.com`, the broker couldn't sign in, and the error says why. Otherwise the sheet is
+no longer shared with the service account – ask the user to share it again as Editor.
 
 ## Reading
 
