@@ -11,6 +11,14 @@ export const WORK_BROWSER_TOOL_PREFIX = 'mcp__chrome-devtools__';
 
 const WORK_BROWSER_DEBUG_URL = 'http://127.0.0.1:9222';
 
+export const WORK_BROWSER_MCP = {
+	'chrome-devtools': {
+		type: 'stdio' as const,
+		command: './node_modules/.bin/chrome-devtools-mcp',
+		args: ['--browser-url=http://localhost:9222'],
+	},
+};
+
 export const WORK_BROWSER_HOOKS: Partial<
 	Record<HookEvent, HookCallbackMatcher[]>
 > = {
