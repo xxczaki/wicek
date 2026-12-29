@@ -61,6 +61,7 @@ Only hosts listed in the config are intercepted. Everything else is tunneled thr
 - `home-assistant` – `bearer`, plus the `access_token` in the WebSocket `auth` message
 - `enable-banking` – `Authorization: Bearer` with a short-lived RS256 JWT signed with `privateKeyFile`, its `kid` read from `applicationIdFile`
 - `google-service-account` – `Authorization: Bearer` with an access token for `scopes`, exchanged for an RS256 JWT signed with the service account JSON key in `keyFile` and cached until 5 minutes before it expires
+- `google-workload-identity` – `Authorization: Bearer` with an access token for `scopes`, without a stored key. The broker trades the pod's service account token in `tokenFile` for Google's own at the workload identity provider in `audience`, then uses it to act as `serviceAccount`. Cached until 5 minutes before it expires
 - `github-app` – a GitHub App installation token, minted with an RS256 JWT signed with `privateKeyFile` (issuer from `clientIdFile`) for the installation in `installationIdFile`, cached until 5 minutes before it expires. `Authorization: Bearer` by default, or `Basic` with `x-access-token` when `scheme` is `basic` (for git over HTTPS). Optional `apiUrl`
 
 Optional per host: `methods` (allowlist), `paths` (glob allowlist, matched without the query string; other paths get a 403) and `insecureTls` (self-signed upstreams). Top-level `"blockUnlisted": true` rejects every host not in the list instead of tunneling it. Hosts may use a leading `*.` wildcard. The config is read from `BROKER_CONFIG` (default `/etc/broker/config.json`):
@@ -75,6 +76,8 @@ Optional per host: `methods` (allowlist), `paths` (glob allowlist, matched witho
   ]
 }
 ```
+
+`broker.tokens` mounts extra service account tokens into the broker at `/run/broker/<name>/token`, each valid only for its own `audience`, to sign in to services that trust the cluster's OIDC issuer.
 
 With `kubernetes.enabled`, the agent can use `kubectl`. The pod's service account token is mounted only into the broker, which adds it to requests for `kubernetes.default.svc` and checks the API server's certificate against the cluster's CA (`BROKER_EXTRA_CA`). The chart grants no permissions, so bind roles to the service account yourself. Leave out Secrets, and also `pods/exec`, `nodes/proxy`, and creating or patching workloads, because each of those leads to Secrets or to root on the node.
 

@@ -18,6 +18,7 @@ from mitmproxy.tls import TlsData
 from mitmproxy.websocket import WebSocketData, WebSocketMessage
 from wsproto.frame_protocol import Opcode
 
+import credentials
 from credentials import CredentialBroker, Rule, host_pattern
 
 
@@ -395,6 +396,123 @@ def test_google_service_account_exchanges_a_signed_jwt_and_caches_the_token(secr
     )
     assert jwt.get_unverified_header(assertions[0])["kid"] == "key-123"
     assert claims["scope"] == "https://www.googleapis.com/auth/spreadsheets"
+
+
+@pytest.fixture
+def google_endpoints(monkeypatch):
+    requests = []
+    refusals = {}
+
+    class GoogleEndpoint(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+            requests.append((self.path, self.headers["authorization"], body))
+            if self.path in refusals:
+                self.reply(400, refusals[self.path])
+            elif self.path == "/sts":
+                self.reply(200, {"access_token": "federated", "expires_in": 3599})
+            else:
+                self.reply(
+                    200,
+                    {"accessToken": "ya29.x", "expireTime": "2999-01-01T00:00:00Z"},
+                )
+
+        def reply(self, status, body):
+            payload = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), GoogleEndpoint)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base_url = f"http://127.0.0.1:{server.server_port}"
+    monkeypatch.setattr(credentials, "GOOGLE_STS_URL", f"{base_url}/sts")
+    monkeypatch.setattr(credentials, "GOOGLE_IAM_CREDENTIALS_URL", base_url)
+    yield requests, refusals
+    server.shutdown()
+
+
+GOOGLE_AUDIENCE = (
+    "//iam.googleapis.com/projects/1/locations/global"
+    "/workloadIdentityPools/pool/providers/provider"
+)
+
+
+def google_workload_identity_broker(token_file: str) -> CredentialBroker:
+    return CredentialBroker(
+        [
+            Rule(
+                host="sheets.googleapis.com",
+                auth={
+                    "type": "google-workload-identity",
+                    "tokenFile": token_file,
+                    "audience": GOOGLE_AUDIENCE,
+                    "serviceAccount": "wicek@project.iam.gserviceaccount.com",
+                    "scopes": ["https://www.googleapis.com/auth/spreadsheets"],
+                },
+            )
+        ]
+    )
+
+
+def test_google_workload_identity_swaps_the_pod_token_and_caches_the_result(
+    secret, google_endpoints
+):
+    requests, _ = google_endpoints
+    broker = google_workload_identity_broker(secret("token", "pod-token"))
+    flows = [
+        make_flow(
+            "https://sheets.googleapis.com/v4/spreadsheets/id",
+            headers={"authorization": "Bearer placeholder"},
+        )
+        for _ in range(2)
+    ]
+
+    for flow in flows:
+        run(broker, "request", flow)
+
+    assert all(
+        flow.request.headers["authorization"] == "Bearer ya29.x" for flow in flows
+    )
+    assert requests == [
+        (
+            "/sts",
+            None,
+            {
+                "grantType": "urn:ietf:params:oauth:grant-type:token-exchange",
+                "audience": GOOGLE_AUDIENCE,
+                "scope": "https://www.googleapis.com/auth/iam",
+                "requestedTokenType": "urn:ietf:params:oauth:token-type:access_token",
+                "subjectTokenType": "urn:ietf:params:oauth:token-type:jwt",
+                "subjectToken": "pod-token",
+            },
+        ),
+        (
+            "/projects/-/serviceAccounts/wicek@project.iam.gserviceaccount.com"
+            ":generateAccessToken",
+            "Bearer federated",
+            {
+                "scope": ["https://www.googleapis.com/auth/spreadsheets"],
+                "lifetime": "3600s",
+            },
+        ),
+    ]
+
+
+def test_google_workload_identity_reports_why_google_refused(secret, google_endpoints):
+    _, refusals = google_endpoints
+    refusals["/sts"] = {"error": "invalid_target"}
+    broker = google_workload_identity_broker(secret("token", "pod-token"))
+
+    with pytest.raises(RuntimeError, match="returned 400.*invalid_target") as error:
+        asyncio.run(broker.auth_headers(broker.rules[0]))
+
+    assert "pod-token" not in str(error.value)
 
 
 def test_github_app_mints_one_installation_token_for_bearer_and_basic_hosts(secret):
