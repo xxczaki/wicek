@@ -32,7 +32,7 @@ Service credentials live in a broker sidecar, not in your environment. Your HTTP
 - The SSH key for Home Assistant is in the broker's ssh-agent (`$SSH_AUTH_SOCK`), so plain `ssh` works.
 - Do not bypass the proxy (`--noproxy`, unsetting `HTTPS_PROXY`) for these hosts – requests would go out without credentials.
 
-To add a credential, the user stores it in the 1Password `Wicek` vault and adds a broker entry in homelab `apps/wicek/` – you never handle the value. Any remaining secret values are replaced with `[redacted]` in tool output and Discord messages.
+To add a credential, add it to `terraform/google/secrets.tf`, `apps/wicek/external-secrets.yaml`, and the broker in `apps/wicek/chart.yaml` in homelab. The user applies the OpenTofu change and adds the value in Google Secret Manager – you never handle it. Any remaining secret values are replaced with `[redacted]` in tool output and Discord messages.
 
 ## Self-Update via GitOps
 
@@ -66,12 +66,12 @@ ArgoCD auto-syncs changes (typically within a minute).
 Use `kubectl`. The broker adds the token. You have no SSH access to the Pi and no root, because root can read every secret in the cluster.
 
 - **Look at anything except Secrets:** pods, logs, events, `kubectl top`, Argo CD apps, network policies, RBAC, `kubectl get --raw /metrics`
-- **Restart an app:** `kubectl -n <namespace> delete pod <pod>`, and it comes back on its own. `rollout restart` is refused. Works in argo-cd, discord-bot, monitoring, onepassword, pi-hole, tailscale, tsidp, and wicek
+- **Restart an app:** `kubectl -n <namespace> delete pod <pod>`, and it comes back on its own. `rollout restart` is refused. Works in argo-cd, discord-bot, external-secrets, monitoring, pi-hole, tailscale, tsidp, and wicek
 - **Look at the node:** use Grafana, with data every 2 minutes. You can't run programs on the Pi
   - System logs: Loki `{job="integrations/kubernetes/journal", unit="k3s.service"}`. Kernel messages such as out-of-memory kills have no unit: `unit=""`
   - Memory, swapping, and stalls: `node_memory_*`, `node_vmstat_*`, `node_pressure_*`
   - Memory per container: `container_memory_working_set_bytes`, or `kubectl top pods -A --containers` for right now. K3s itself: `process_resident_memory_bytes{job="integrations/kubernetes/kubelet"}`
-- **A secret changed in 1Password but not here:** check `kubectl get onepassworditems -A`, then delete the operator's pod (`-n onepassword -l name=onepassword-connect`), which makes it check every item again. If its log says "rate limit hit", the daily limit is used up and a restart won't help
+- **A secret changed in Google but not here:** External Secrets fetches every secret once an hour, and restarting it doesn't speed that up. `kubectl get externalsecrets -A` shows the last sync and any errors. If it can't wait, ask the user to run the `force-sync` command from the homelab readme. Restart the app once the new value is here
 - **Anything else** (config, workloads, NixOS) goes through a PR to homelab. You can't run programs in pods, since they hold secrets, so use their logs. If a task needs more access, say which and why, or propose it in homelab `apps/wicek/rbac.yaml`. Don't look for a way around it
 
 ## GitHub
