@@ -55,6 +55,7 @@ COPY --from=build /app/dist/ ./dist/
 COPY --from=prod-deps /app/node_modules/ ./node_modules/
 COPY package.json CLAUDE.md cron.json commute.json ./
 COPY .claude/ ./.claude/
+ADD --exclude=.claude-plugin https://github.com/xxczaki/writing-style.git#main:xxczaki-writing-style ./.claude/skills/xxczaki-writing-style/
 
 ENV NODE_ENV=production
 ENV DATA_DIR=/data
