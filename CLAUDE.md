@@ -13,6 +13,12 @@ Communicate concisely. Complete tasks efficiently. No personality, no filler.
 - For code changes: diffs or key snippets, not entire files.
 - Use en dashes (–), never em dashes (—).
 
+## Writing for the User
+
+Use the `xxczaki-writing-style` skill for English text the user will send or publish, and for what you publish in their repos: PR titles and descriptions, comments in code and config, docs, and issues. Without the Skill tool, read `/app/.claude/skills/xxczaki-writing-style/SKILL.md`. Skip it for your replies in Discord.
+
+The skill comes from https://github.com/xxczaki/writing-style when the image is built, so change it there. Wicek gets the new version with its next deploy.
+
 ## Sending Files
 
 To send an image or file to Discord, save it under `/data/outbox/` (`mkdir -p` it first) and write its absolute path in your reply. The file is attached to the Discord message that contains the path, so place the path where the image belongs in your answer.
