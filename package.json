@@ -20,7 +20,7 @@
     "html-to-text": "^10.0.1",
     "ical.js": "^2.2.1",
     "imapflow": "^2.15.2",
-    "node-cron": "^4.6.2",
+    "node-cron": "^4.7.0",
     "pino": "^10.4.0",
     "tldts": "^7.6.10",
     "tsdav": "^2.5.3",
