@@ -2,3 +2,9 @@ allowBuilds:
   esbuild: true
 
 minimumReleaseAge: 5760
+namedRegistries:
+  socket-82d96e39: https://patch.socket.dev/patch/npm/proxy-addr/2.0.7/429ae3a0-7de3-45c2-831a-1c92eb8bf2a9/82d96e39-a1a4-4ef1-875b-5917520e6e70/
+  socket-cb10434a: https://patch.socket.dev/patch/npm/ws/8.20.0/c51796f3-423d-4393-b144-040c4b3c99dc/cb10434a-197b-4ebb-9c3d-cbf3701b3fb2/
+overrides:
+  'proxy-addr@2.0.7': 'socket-82d96e39:2.0.7'
+  'ws@8.20.0': 'socket-cb10434a:8.20.0'
